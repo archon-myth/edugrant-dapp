@@ -1,0 +1,37 @@
+# OS & Editor
+.DS_Store
+Thumbs.db
+.vscode/
+.idea/
+*.swp
+
+# Environment & Secrets
+.env
+.env.local
+.env.*.local
+
+# Node.js / Frontend / Hardhat
+node_modules/
+dist/
+build/
+.next/
+out/
+cache/
+artifacts/
+typechain-types/
+coverage/
+*.log
+
+# Python / AI Service
+__pycache__/
+*.py[cod]
+*$py.class
+.venv/
+venv/
+env/
+*.egg-info/
+.pytest_cache/
+.mypy_cache/
+
+# Foundry
+broadcast/
