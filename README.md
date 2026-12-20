@@ -20,6 +20,7 @@ EduGrant DApp มุ่งเน้นทุนการศึกษาประ
 
 ## เอกสารในโปรเจกต์
 
+* [รายงานระบบและคู่มือการใช้งาน (Project Report & Guide)](docs/PROJECT_REPORT_AND_GUIDE.md)
 * [เอกสารสถาปัตยกรรมและลำดับการทำงาน (Workflow & Architecture)](docs/WORKFLOW_AND_ARCHITECTURE.md)
 * [แผนและลำดับการพัฒนา (Development Roadmap)](docs/DEVELOPMENT_ROADMAP.md)
 * [เอกสารแนวคิดตั้งต้น (Activity 4 PDF)](Activity_4_EduGrant_Final.pdf)

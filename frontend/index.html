@@ -1,0 +1,320 @@
+<!DOCTYPE html>
+<html lang="th">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>EduGrant DApp — Merit-Based Scholarship</title>
+  <link rel="stylesheet" href="styles.css" />
+  <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
+</head>
+<body>
+  <header class="topbar">
+    <div class="brand">
+      <h1>EduGrant DApp</h1>
+      <p>ระบบคัดกรองและจัดสรรทุนเรียนดี/ผลงานเด่นด้วย AI และ Blockchain (Ethereum Hoodi)</p>
+    </div>
+    <div class="wallet-bar">
+      <span id="networkBadge" class="badge warn">ยังไม่เชื่อมต่อ Network</span>
+      <span id="accountBadge" class="badge">ยังไม่เชื่อมต่อ Wallet</span>
+      <button id="connectWalletBtn">เชื่อมต่อ MetaMask</button>
+    </div>
+  </header>
+
+  <main class="container">
+    <!-- Connection Config -->
+    <section class="config-card">
+      <div class="grid-3">
+        <div>
+          <label for="contractAddress">Smart Contract Address (จาก Remix IDE)</label>
+          <input id="contractAddress" placeholder="0x..." />
+        </div>
+        <div>
+          <label for="aiServiceUrl">AI & Off-chain Service URL</label>
+          <input id="aiServiceUrl" value="http://127.0.0.1:8000" />
+        </div>
+        <div>
+          <label for="activeScholarshipId">Scholarship ID ที่ใช้งาน</label>
+          <input id="activeScholarshipId" type="number" value="1" min="1" />
+        </div>
+      </div>
+      <div class="row-actions">
+        <button id="saveConfigBtn" class="secondary">บันทึกการตั้งค่า</button>
+        <button id="checkAiBtn" class="secondary">ทดสอบเชื่อมต่อ AI Service</button>
+        <span id="configStatus" class="badge">พร้อมใช้งาน</span>
+      </div>
+    </section>
+
+    <!-- Role Tabs -->
+    <nav class="tabs">
+      <button class="tab-btn active" data-tab="student">1. นักศึกษา (Student Portal)</button>
+      <button class="tab-btn" data-tab="university">2. มหาวิทยาลัย / กรรมการ</button>
+      <button class="tab-btn" data-tab="donor">3. ผู้บริจาค / Talent Pool</button>
+      <button class="tab-btn" data-tab="audit">4. สภานักศึกษา (Audit Log)</button>
+    </nav>
+
+    <!-- Tab 1: Student -->
+    <section id="tab-student" class="tab-panel active">
+      <div class="card">
+        <h2>ขั้นตอนที่ 2–4: ยื่นผลงาน ตรวจเอกสารปลอม และประเมินคะแนนด้วย AI</h2>
+        <div class="grid-3">
+          <div>
+            <label>Anonymized ID (รหัสผู้สมัครไม่ระบุตัวตน)</label>
+            <input id="stuAnonId" value="STU-2026-001" />
+          </div>
+          <div>
+            <label>เกรดเฉลี่ย (GPA 0.00 - 4.00)</label>
+            <input id="stuGpa" type="number" step="0.01" min="0" max="4" value="3.85" />
+          </div>
+          <div>
+            <label>ระดับรางวัลสูงสุด</label>
+            <select id="stuAward">
+              <option value="international">International (ระดับนานาชาติ)</option>
+              <option value="national" selected>National (ระดับชาติ)</option>
+              <option value="university">University (ระดับมหาวิทยาลัย)</option>
+              <option value="none">None (ไม่มีรางวัล)</option>
+            </select>
+          </div>
+          <div>
+            <label>จำนวนโครงงาน / ผลงานเด่น</label>
+            <input id="stuProjects" type="number" min="0" value="3" />
+          </div>
+          <div>
+            <label>ลิงก์ผลงาน (GitHub / Portfolio)</label>
+            <input id="stuGithub" value="https://github.com/student/portfolio" />
+          </div>
+          <div>
+            <label>รหัสอ้างอิง QR บนเกียรติบัตร (เช่น SUT-CERT-2026-001 หรือ FAKE-999)</label>
+            <input id="stuQrRef" value="SUT-CERT-2026-001" />
+          </div>
+        </div>
+        <div style="margin-top: 12px;">
+          <label>อัปโหลดไฟล์ Transcript / เกียรติบัตร (PDF หรือ รูปภาพ)</label>
+          <input id="stuFile" type="file" />
+        </div>
+        <div class="row-actions">
+          <button id="runAiEvalBtn">1) ส่งให้ AI ตรวจเอกสาร & คำนวณ Hash</button>
+          <button id="submitOnChainBtn" class="success">2) ส่ง Document_Hash ขึ้น Blockchain</button>
+        </div>
+        <div id="studentAiOutput" class="output-box">ผลลัพธ์จาก AI และค่า Hash จะแสดงที่นี่...</div>
+      </div>
+
+      <div class="card">
+        <h2>ขั้นตอนที่ 6: ยื่นอุทธรณ์แบบโปร่งใส (Transparent Appeal)</h2>
+        <div class="grid-2">
+          <div>
+            <label>หมวดที่ต้องการโต้แย้ง</label>
+            <select id="appealCategory">
+              <option value="ai_scoring">คะแนน AI ต่ำกว่าความเป็นจริง</option>
+              <option value="fraud_false_positive">เอกสารจริงแต่ถูก Flagged ผิดพลาด</option>
+              <option value="other">อื่นๆ</option>
+            </select>
+          </div>
+          <div>
+            <label>คำชี้แจงเพิ่มเติม</label>
+            <textarea id="appealExplanation" placeholder="อธิบายเหตุผลและหลักฐานอ้างอิง..."></textarea>
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="submitAppealBtn">ส่งคำร้องอุทธรณ์ขึ้น Blockchain</button>
+        </div>
+        <div id="appealOutput" class="output-box">สถานะการยื่นอุทธรณ์จะแสดงที่นี่...</div>
+      </div>
+    </section>
+
+    <!-- Tab 2: University / Committee -->
+    <section id="tab-university" class="tab-panel">
+      <div class="card">
+        <h2>ขั้นตอนที่ 1: ตั้งค่ากติกาและล็อกเกณฑ์บน Smart Contract</h2>
+        <div class="grid-3">
+          <div>
+            <label>รหัสมหาวิทยาลัย</label>
+            <input id="uniCode" value="SUT" />
+          </div>
+          <div>
+            <label>ชื่อทุนการศึกษา</label>
+            <input id="uniTitle" value="SUT Merit Excellence 2026" />
+          </div>
+          <div>
+            <label>จำนวนเงินทุน (บาท)</label>
+            <input id="uniAmount" type="number" value="50000" />
+          </div>
+          <div>
+            <label>น้ำหนัก GPA (%)</label>
+            <input id="wGpa" type="number" value="40" />
+          </div>
+          <div>
+            <label>น้ำหนักรางวัล (%)</label>
+            <input id="wAward" type="number" value="40" />
+          </div>
+          <div>
+            <label>น้ำหนักโครงงาน (%)</label>
+            <input id="wProject" type="number" value="20" />
+          </div>
+          <div>
+            <label>จำนวนผู้รับทุนสูงสุด</label>
+            <input id="maxRecip" type="number" value="2" />
+          </div>
+          <div>
+            <label>ระยะเวลายื่นอุทธรณ์ (วินาที)</label>
+            <input id="appealSecs" type="number" value="259200" />
+          </div>
+          <div>
+            <label>Address ผู้ให้ทุน (ว่างไว้ = ใช้กระเป๋าปัจจุบัน)</label>
+            <input id="donorAddr" placeholder="0x... (optional)" />
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="createScholarshipBtn">สร้างทุน & ล็อกเกณฑ์บน Blockchain</button>
+        </div>
+        <div id="uniCreateOutput" class="output-box">ผลลัพธ์การสร้างทุนจะแสดงที่นี่...</div>
+      </div>
+
+      <div class="card">
+        <h2>ขั้นตอนที่ 3–4: บันทึกผลตรวจเอกสาร & คะแนน AI ลง Blockchain</h2>
+        <div class="grid-3">
+          <div>
+            <label>Applicant Wallet Address</label>
+            <input id="evalApplicantAddr" placeholder="0x..." />
+          </div>
+          <div>
+            <label>ผ่านการตรวจเอกสารปลอม?</label>
+            <select id="evalPassed">
+              <option value="true">Verified (ผ่าน)</option>
+              <option value="false">Flagged (พบพิรุธ)</option>
+            </select>
+          </div>
+          <div>
+            <label>AI_Reason_Hash</label>
+            <input id="evalReasonHash" placeholder="0x..." />
+          </div>
+          <div>
+            <label>GPA Score (0-100)</label>
+            <input id="evalGpaScore" type="number" value="96" />
+          </div>
+          <div>
+            <label>Award Score (0-100)</label>
+            <input id="evalAwardScore" type="number" value="85" />
+          </div>
+          <div>
+            <label>Project Score (0-100)</label>
+            <input id="evalProjectScore" type="number" value="80" />
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="recordAiBtn">บันทึกผล AI ลง Smart Contract</button>
+        </div>
+        <div id="uniAiOutput" class="output-box">สถานะการบันทึกผล AI...</div>
+      </div>
+
+      <div class="card">
+        <h2>ขั้นตอนที่ 6–7: พิจารณาอุทธรณ์ (Score_Override_Log) & ล็อกผลขั้นสุดท้าย</h2>
+        <div class="grid-3">
+          <div>
+            <label>Applicant Address ที่ยื่นอุทธรณ์</label>
+            <input id="resApplicantAddr" placeholder="0x..." />
+          </div>
+          <div>
+            <label>ผลการพิจารณา</label>
+            <select id="resApprove">
+              <option value="true">อนุมัติปรับคะแนน (Score_Override_Log)</option>
+              <option value="false">ยืนยันคะแนนเดิม (Appeal Rejected)</option>
+            </select>
+          </div>
+          <div>
+            <label>เหตุผลของคณะกรรมการ</label>
+            <input id="resReason" value="Verified additional national award proof" />
+          </div>
+          <div>
+            <label>New GPA Score</label>
+            <input id="resGpa" type="number" value="96" />
+          </div>
+          <div>
+            <label>New Award Score</label>
+            <input id="resAward" type="number" value="95" />
+          </div>
+          <div>
+            <label>New Project Score</label>
+            <input id="resProject" type="number" value="85" />
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="resolveAppealBtn">บันทึกผลพิจารณาอุทธรณ์</button>
+          <button id="finalizeBtn" class="danger">ล็อกผลผู้ได้ทุนขั้นสุดท้าย (Finalize)</button>
+        </div>
+        <div id="uniResolveOutput" class="output-box">สถานะการพิจารณาอุทธรณ์และ Finalize...</div>
+      </div>
+    </section>
+
+    <!-- Tab 3: Donor -->
+    <section id="tab-donor" class="tab-panel">
+      <div class="card">
+        <h2>ขั้นตอนที่ 7: โอนทุน บันทึก Transfer_Slip_Hash และออกใบลดหย่อนภาษี (e-Donation)</h2>
+        <div class="grid-3">
+          <div>
+            <label>Applicant Address ผู้ได้ทุน</label>
+            <input id="donApplicantAddr" placeholder="0x..." />
+          </div>
+          <div>
+            <label>รหัสอ้างอิงสลิปโอนเงิน (ระบบจะแปลงเป็น SHA-256 Hash)</label>
+            <input id="donSlipRef" value="SLIP-KBANK-20261220-001" />
+          </div>
+          <div>
+            <label>ชื่อบริษัท / ผู้บริจาค</label>
+            <input id="donName" value="TechFuture Foundation Co., Ltd." />
+          </div>
+          <div>
+            <label>เลขประจำตัวผู้เสียภาษี (Tax ID)</label>
+            <input id="donTaxId" value="0105560012345" />
+          </div>
+          <div>
+            <label>Anonymized ID ผู้รับทุน</label>
+            <input id="donAnonId" value="STU-2026-001" />
+          </div>
+          <div>
+            <label>จำนวนเงิน (บาท)</label>
+            <input id="donAmount" type="number" value="50000" />
+          </div>
+        </div>
+        <div class="row-actions">
+          <button id="recordDisburseBtn">1) บันทึก Transfer_Slip_Hash ลง Blockchain</button>
+          <button id="genReceiptBtn" class="success">2) ออกใบรับรองลดหย่อนภาษี (e-Donation)</button>
+        </div>
+        <div id="donorOutput" class="output-box">ใบรับรอง e-Donation และ Transaction จะแสดงที่นี่...</div>
+      </div>
+    </section>
+
+    <!-- Tab 4: Student Council Audit -->
+    <section id="tab-audit" class="tab-panel">
+      <div class="card">
+        <h2>มุมมองตรวจสอบถ่วงดุล (สภานักศึกษา & ทุก Node)</h2>
+        <p style="color: var(--muted); font-size: 0.9rem;">
+          ดึงข้อมูลจริงจาก Smart Contract บน Blockchain เพื่อตรวจสอบคะแนน, สถานะตรวจเอกสารปลอม, คำร้องอุทธรณ์ และประวัติ <code>Score_Override_Log</code> ทั้งหมด
+        </p>
+        <div class="row-actions">
+          <button id="loadAuditBtn">โหลดข้อมูล Audit จาก Blockchain</button>
+        </div>
+        <div id="auditSummary" class="output-box">กดปุ่มด้านบนเพื่อดึงข้อมูลจาก Smart Contract...</div>
+        <div style="overflow-x: auto;">
+          <table id="auditTable">
+            <thead>
+              <tr>
+                <th>Anonymized ID</th>
+                <th>Wallet</th>
+                <th>สถานะเอกสาร</th>
+                <th>คะแนน (GPA/Award/Proj = Total)</th>
+                <th>สถานะอุทธรณ์</th>
+                <th>Score Override Log</th>
+                <th>ผู้ได้ทุน / โอนเงิน</th>
+              </tr>
+            </thead>
+            <tbody></tbody>
+          </table>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <script src="abi.js"></script>
+  <script src="app.js"></script>
+</body>
+</html>
