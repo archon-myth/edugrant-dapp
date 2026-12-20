@@ -35,3 +35,7 @@ env/
 
 # Foundry
 broadcast/
+
+# Off-chain local storage, SQLite DB & local encryption key
+ai-service/storage/
+
