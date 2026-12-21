@@ -1,7 +1,10 @@
-// EduGrantV2 ABI (Ethereum Hoodi Testnet 560048)
-// หมายเหตุ: V1 เดิมอยู่ที่ 0x4a165395C92F71587FDb7DFb14d91Fa8e0D5Ff07
-// หลัง Deploy contracts/EduGrantV2.sol ใน Remix IDE ให้เอา Contract Address ใหม่มาใส่ตรงนี้:
-window.EDUGRANT_DEFAULT_CONTRACT = "0x59a2a0f8f32cd6BAE80d9A9d60d681157b81FB06";
+// EduGrantV4 ABI (Ethereum Hoodi Testnet 560048)
+// ประวัติสัญญาเก่า:
+// - V1: 0x4a165395C92F71587FDb7DFb14d91Fa8e0D5Ff07
+// - V2: 0x59a2a0f8f32cd6BAE80d9A9d60d681157b81FB06
+// - V3: 0xd419e46b474aAb60422e4BFeA9704ed92b4B1fE4
+// หลัง Deploy contracts/EduGrantV4.sol ใน Remix IDE (Optimizer 200) ให้เอา Contract Address ใหม่มาใส่ตรงนี้:
+window.EDUGRANT_DEFAULT_CONTRACT = "0xE90aBB98a976971Ffb9B35Ea503aF53fb1eb47e7";
 
 window.EDUGRANT_ABI = [
   "constructor()",
@@ -13,19 +16,27 @@ window.EDUGRANT_ABI = [
   "function setCommitteeQuorum(uint256 _quorum)",
   "function isCommittee(address wallet) view returns (bool)",
   "function isDonor(address wallet) view returns (bool)",
-  "function donorOrgs(address) view returns (address wallet, string orgName, bytes32 taxIdHash, uint8 status, uint256 registeredAt)",
-  "function committees(address) view returns (address wallet, bytes32 profileHash, uint8 status, uint256 registeredAt)",
-  "function registerDonor(string orgName, bytes32 taxIdHash)",
+  "function getDonorOrg(address wallet) view returns (tuple(address wallet, string orgName, bytes32 taxIdHash, bytes32 profileHash, uint8 status, uint256 registeredAt, uint256 updatedAt))",
+  "function getCommitteeMember(address wallet) view returns (tuple(address wallet, string fullName, bytes32 profileHash, uint8 status, uint256 registeredAt, uint256 updatedAt))",
+  "function registerDonor(string orgName, bytes32 taxIdHash, bytes32 profileHash)",
+  "function updateDonorProfile(string orgName, bytes32 taxIdHash, bytes32 profileHash)",
   "function approveDonor(address wallet, bool approve)",
-  "function requestCommittee(bytes32 profileHash)",
+  "function adminUpdateDonorOrg(address wallet, string orgName, bytes32 taxIdHash, bytes32 profileHash, bool approve)",
+  "function requestCommittee(string fullName, bytes32 profileHash)",
+  "function updateCommitteeProfile(string fullName, bytes32 profileHash)",
   "function approveCommittee(address wallet, bool approve)",
   "function nextScholarshipId() view returns (uint256)",
-  "function scholarships(uint256) view returns (uint256 id, string universityCode, string title, uint256 grantAmountTHB, uint8 gpaWeight, uint8 awardWeight, uint8 projectWeight, uint256 maxRecipients, uint256 maxDonors, uint256 pledgedSlots, uint256 appealDeadline, bool finalized)",
-  "function createScholarship(string universityCode, string title, uint256 grantAmountTHB, uint8 gpaWeight, uint8 awardWeight, uint8 projectWeight, uint256 maxRecipients, uint256 maxDonors, uint256 appealDurationSeconds) returns (uint256)",
+  "function scholarships(uint256) view returns (uint256 id, string universityCode, string title, uint256 grantAmountTHB, uint8 gpaWeight, uint8 awardWeight, uint8 projectWeight, uint256 maxRecipients, uint256 maxDonors, uint256 pledgedSlots, uint256 appealDeadline, bool finalized, bool allowOpenPledge)",
+  "function createScholarship(tuple(string universityCode, string title, uint256 grantAmountTHB, uint8 gpaWeight, uint8 awardWeight, uint8 projectWeight, uint256 maxRecipients, uint256 maxDonors, uint256 appealDurationSeconds, bool allowOpenPledge) cfg, address[] designatedDonors, uint256[] designatedSlots) returns (uint256)",
+  "function assignDonorToScholarship(uint256 scholarshipId, address donor, uint256 slotCount)",
+  "function removeDonorAllocation(uint256 scholarshipId, address donor)",
+  "function setAllowOpenPledge(uint256 scholarshipId, bool allow)",
   "function pledgeScholarship(uint256 scholarshipId, uint256 slotCount)",
-  "function submitApplication(uint256 scholarshipId, string anonymizedId, bytes32 documentHash, bytes32 payoutInfoHash)",
+  "function submitApplication(uint256 scholarshipId, string anonymizedId, bytes32 documentHash, bytes32 payoutInfoHash, bytes32 profileHash)",
+  "function updateApplicantProfileHash(uint256 scholarshipId, bytes32 newProfileHash)",
   "function requestPayoutChange(uint256 scholarshipId, bytes32 newPayoutHash, string reason)",
   "function approvePayoutChange(uint256 scholarshipId, address applicant)",
+  "function rejectPayoutChange(uint256 scholarshipId, address applicant, string reason)",
   "function recordAIResult(uint256 scholarshipId, address applicant, bool passedVerification, uint16 gpaScore, uint16 awardScore, uint16 projectScore, bytes32 aiReasonHash)",
   "function submitAppeal(uint256 scholarshipId, bytes32 appealRequestHash)",
   "function voteAppealResolution(uint256 scholarshipId, address applicant, bool approveOverride, uint16 newGpaScore, uint16 newAwardScore, uint16 newProjectScore, string reason)",
@@ -37,10 +48,32 @@ window.EDUGRANT_ABI = [
   "function getScholarshipDonors(uint256 scholarshipId) view returns (address[])",
   "function getDonorPledge(uint256 scholarshipId, address donor) view returns (tuple(address donor, uint256 slotCount, uint256 pledgedAt))",
   "function getApplicants(uint256 scholarshipId) view returns (address[])",
-  "function getApplication(uint256 scholarshipId, address applicant) view returns (tuple(string anonymizedId, address applicant, bytes32 documentHash, bytes32 payoutInfoHash, uint256 submittedAt, uint8 verificationStatus, uint16 gpaScore, uint16 awardScore, uint16 projectScore, uint16 totalScore, bytes32 aiReasonHash, uint8 appealStatus, bytes32 appealRequestHash, uint256 appealedAt, bool isWinner, address assignedDonor, bool disbursed, bytes32 transferSlipHash, bool receiptConfirmed, uint256 confirmedAt, bool exists))",
+  "function getApplication(uint256 scholarshipId, address applicant) view returns (tuple(string anonymizedId, address applicant, bytes32 documentHash, bytes32 payoutInfoHash, bytes32 profileHash, uint256 submittedAt, uint256 profileUpdatedAt, uint8 verificationStatus, uint16 gpaScore, uint16 awardScore, uint16 projectScore, uint16 totalScore, bytes32 aiReasonHash, uint8 appealStatus, bytes32 appealRequestHash, uint256 appealedAt, bool isWinner, address assignedDonor, bool disbursed, bytes32 transferSlipHash, bool receiptConfirmed, uint256 confirmedAt, bool exists))",
   "function getScoreOverrides(uint256 scholarshipId, address applicant) view returns (tuple(uint256 timestamp, address reviewer, uint16 previousTotalScore, uint16 newGpaScore, uint16 newAwardScore, uint16 newProjectScore, uint16 newTotalScore, uint256 approveVotes, string reason)[])",
   "function getAppealVotes(uint256 scholarshipId, address applicant) view returns (tuple(address reviewer, bool approveOverride, uint16 proposedGpa, uint16 proposedAward, uint16 proposedProject, string reason, uint256 votedAt)[])",
   "function getPayoutChanges(uint256 scholarshipId, address applicant) view returns (tuple(uint256 timestamp, bytes32 previousHash, bytes32 newHash, address approvedBy, string reason)[])",
-  "function pendingPayoutChanges(uint256, address) view returns (bytes32 newPayoutHash, string reason, bool active)",
-  "event ScholarshipCreated(uint256 indexed scholarshipId, string universityCode, string title, uint256 maxRecipients, uint256 maxDonors)"
+  "function getPendingPayoutChange(uint256 scholarshipId, address applicant) view returns (tuple(bytes32 newPayoutHash, string reason, bool active))",
+  "event SystemAddressesUpdated(address aiOracle, address studentCouncil)",
+  "event CommitteeQuorumUpdated(uint256 quorum)",
+  "event DonorRegistered(address indexed wallet, string orgName, bytes32 taxIdHash, bytes32 profileHash)",
+  "event DonorProfileUpdated(address indexed wallet, string orgName, bytes32 taxIdHash, bytes32 profileHash, uint256 updatedAt)",
+  "event DonorStatusChanged(address indexed wallet, uint8 status)",
+  "event CommitteeRequested(address indexed wallet, string fullName, bytes32 profileHash)",
+  "event CommitteeProfileUpdated(address indexed wallet, string fullName, bytes32 profileHash, uint256 updatedAt)",
+  "event CommitteeStatusChanged(address indexed wallet, uint8 status)",
+  "event ScholarshipCreated(uint256 indexed scholarshipId, string universityCode, string title, uint256 maxRecipients, uint256 maxDonors, bool allowOpenPledge)",
+  "event DonorAssigned(uint256 indexed scholarshipId, address indexed donor, uint256 slotCount, bool byAdmin)",
+  "event DonorRemoved(uint256 indexed scholarshipId, address indexed donor, uint256 freedSlots)",
+  "event OpenPledgeUpdated(uint256 indexed scholarshipId, bool allowOpenPledge)",
+  "event ApplicationSubmitted(uint256 indexed scholarshipId, address indexed applicant, string anonymizedId, bytes32 profileHash)",
+  "event ApplicantProfileUpdated(uint256 indexed scholarshipId, address indexed applicant, string anonymizedId, bytes32 profileHash, uint256 updatedAt)",
+  "event PayoutChangeRequested(uint256 indexed scholarshipId, address indexed applicant, bytes32 newPayoutHash, string reason)",
+  "event PayoutChangeApproved(uint256 indexed scholarshipId, address indexed applicant, bytes32 previousHash, bytes32 newHash, address approvedBy)",
+  "event PayoutChangeRejected(uint256 indexed scholarshipId, address indexed applicant, address rejectedBy, string reason)",
+  "event AIResultRecorded(uint256 indexed scholarshipId, address indexed applicant, uint8 status, uint16 totalScore)",
+  "event AppealSubmitted(uint256 indexed scholarshipId, address indexed applicant, bytes32 appealRequestHash)",
+  "event AppealResolved(uint256 indexed scholarshipId, address indexed applicant, uint8 outcome, uint16 finalTotalScore)",
+  "event ScholarshipFinalized(uint256 indexed scholarshipId, uint256 winnerCount)",
+  "event DisbursementRecorded(uint256 indexed scholarshipId, address indexed applicant, bytes32 transferSlipHash)",
+  "event ReceiptConfirmed(uint256 indexed scholarshipId, address indexed applicant, uint256 confirmedAt)"
 ];

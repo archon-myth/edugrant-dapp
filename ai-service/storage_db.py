@@ -88,6 +88,7 @@ def init_db() -> None:
         _ensure_column(conn, "applications", "profile_encrypted", "TEXT DEFAULT ''")
         _ensure_column(conn, "applications", "talent_pool_consent", "INTEGER DEFAULT 0")
         _ensure_column(conn, "applications", "files_meta_json", "TEXT DEFAULT '[]'")
+        _ensure_column(conn, "applications", "profile_hash", "TEXT DEFAULT ''")
 
         conn.execute(
             """
@@ -142,6 +143,8 @@ def init_db() -> None:
             )
             """
         )
+        _ensure_column(conn, "donor_orgs", "profile_hash", "TEXT DEFAULT ''")
+        _ensure_column(conn, "donor_orgs", "updated_at", "TEXT DEFAULT ''")
         conn.execute(
             """
             CREATE TABLE IF NOT EXISTS committee_profiles (
@@ -152,6 +155,25 @@ def init_db() -> None:
                 profile_hash TEXT NOT NULL,
                 status TEXT DEFAULT 'Pending',
                 created_at TEXT NOT NULL
+            )
+            """
+        )
+        _ensure_column(conn, "committee_profiles", "updated_at", "TEXT DEFAULT ''")
+        conn.execute(
+            """
+            CREATE TABLE IF NOT EXISTS pending_payout_changes (
+                anonymized_id TEXT PRIMARY KEY,
+                bank_name_encrypted TEXT NOT NULL,
+                account_no_encrypted TEXT NOT NULL,
+                account_name_encrypted TEXT NOT NULL,
+                promptpay_encrypted TEXT DEFAULT '',
+                qr_encrypted_path TEXT DEFAULT '',
+                qr_filename TEXT DEFAULT '',
+                qr_mime_type TEXT DEFAULT '',
+                qr_sha256 TEXT DEFAULT '',
+                new_payout_info_hash TEXT NOT NULL,
+                reason TEXT DEFAULT '',
+                requested_at TEXT NOT NULL
             )
             """
         )
@@ -187,6 +209,10 @@ def init_db() -> None:
             )
             """
         )
+        _ensure_column(conn, "wallet_registry", "profile_encrypted", "TEXT DEFAULT ''")
+        _ensure_column(conn, "wallet_registry", "talent_pool_consent", "INTEGER DEFAULT 1")
+        _ensure_column(conn, "wallet_registry", "profile_hash", "TEXT DEFAULT ''")
+        _ensure_column(conn, "wallet_registry", "updated_at", "TEXT DEFAULT ''")
 
 
 def save_encrypted_upload(anonymized_id: str, doc_key: str, filename: str, content: bytes) -> str:
@@ -225,6 +251,7 @@ def save_application_record(
     profile_data: Optional[Dict[str, Any]] = None,
     talent_pool_consent: bool = False,
     files_meta: Optional[List[Dict[str, Any]]] = None,
+    profile_hash: str = "",
 ) -> None:
     report_enc = encrypt_text(json.dumps(full_record, ensure_ascii=False))
     profile_enc = encrypt_text(json.dumps(profile_data or {}, ensure_ascii=False))
@@ -237,8 +264,8 @@ def save_application_record(
                 verification_status, gpa, award_level, project_count, github_url,
                 gpa_score, award_score, project_score, ai_reason_hash,
                 report_encrypted, evaluated_at,
-                profile_encrypted, talent_pool_consent, files_meta_json
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+                profile_encrypted, talent_pool_consent, files_meta_json, profile_hash
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(anonymized_id) DO UPDATE SET
                 filename=excluded.filename,
                 encrypted_file_path=excluded.encrypted_file_path,
@@ -256,7 +283,8 @@ def save_application_record(
                 evaluated_at=excluded.evaluated_at,
                 profile_encrypted=excluded.profile_encrypted,
                 talent_pool_consent=excluded.talent_pool_consent,
-                files_meta_json=excluded.files_meta_json
+                files_meta_json=excluded.files_meta_json,
+                profile_hash=excluded.profile_hash
             """,
             (
                 anonymized_id,
@@ -277,8 +305,31 @@ def save_application_record(
                 profile_enc,
                 1 if talent_pool_consent else 0,
                 files_json,
+                profile_hash,
             ),
         )
+
+
+def update_application_profile_only(
+    *,
+    anonymized_id: str,
+    profile_data: Dict[str, Any],
+    talent_pool_consent: bool,
+    github_url: str = "",
+    profile_hash: str = "",
+) -> bool:
+    """Update ONLY editable off-chain contact info & PDPA consent without touching locked hashes or AI report."""
+    profile_enc = encrypt_text(json.dumps(profile_data, ensure_ascii=False))
+    with _get_conn() as conn:
+        cur = conn.execute(
+            """
+            UPDATE applications
+            SET profile_encrypted = ?, talent_pool_consent = ?, github_url = ?, profile_hash = ?
+            WHERE anonymized_id = ?
+            """,
+            (profile_enc, 1 if talent_pool_consent else 0, github_url, profile_hash, anonymized_id),
+        )
+        return cur.rowcount > 0
 
 
 def get_application_report(anonymized_id: str) -> Optional[Dict[str, Any]]:
@@ -300,7 +351,7 @@ def get_application_profile(anonymized_id: str, role: str = "committee") -> Opti
                    verification_status, gpa, award_level, project_count, github_url,
                    gpa_score, award_score, project_score, ai_reason_hash,
                    report_encrypted, evaluated_at,
-                   profile_encrypted, talent_pool_consent, files_meta_json
+                   profile_encrypted, talent_pool_consent, files_meta_json, profile_hash
             FROM applications WHERE anonymized_id = ?
             """,
             (anonymized_id,),
@@ -349,6 +400,7 @@ def get_application_profile(anonymized_id: str, role: str = "committee") -> Opti
         "project_score": row["project_score"],
         "document_hash": row["document_hash"],
         "ai_reason_hash": row["ai_reason_hash"],
+        "profile_hash": row["profile_hash"] or "",
         "files": (
             [
                 {
@@ -559,7 +611,7 @@ def get_public_stats() -> Dict[str, Any]:
     }
 
 
-# --- V2: Donor Organizations (KYB) ---
+# --- V2/V4: Donor Organizations (KYB & Self-Editable Profile) ---
 
 def save_donor_org(
     *,
@@ -570,16 +622,22 @@ def save_donor_org(
     tax_id: str,
     contact_email: str,
     tax_id_hash: str,
+    profile_hash: str = "",
     status: str = "Pending",
     created_at: str,
-) -> None:
+    preserve_status: bool = False,
+) -> str:
+    w = wallet.lower()
     with _get_conn() as conn:
+        existing = conn.execute("SELECT status, created_at FROM donor_orgs WHERE wallet = ?", (w,)).fetchone()
+        final_status = existing["status"] if (preserve_status and existing) else status
+        final_created = existing["created_at"] if existing else created_at
         conn.execute(
             """
             INSERT INTO donor_orgs (
                 wallet, org_name, business_type, website,
-                tax_id_encrypted, contact_email_encrypted, tax_id_hash, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)
+                tax_id_encrypted, contact_email_encrypted, tax_id_hash, profile_hash, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(wallet) DO UPDATE SET
                 org_name=excluded.org_name,
                 business_type=excluded.business_type,
@@ -587,42 +645,58 @@ def save_donor_org(
                 tax_id_encrypted=excluded.tax_id_encrypted,
                 contact_email_encrypted=excluded.contact_email_encrypted,
                 tax_id_hash=excluded.tax_id_hash,
+                profile_hash=excluded.profile_hash,
                 status=excluded.status,
-                created_at=excluded.created_at
+                created_at=excluded.created_at,
+                updated_at=excluded.updated_at
             """,
             (
-                wallet.lower(),
+                w,
                 org_name,
                 business_type,
                 website,
                 encrypt_text(tax_id),
                 encrypt_text(contact_email),
                 tax_id_hash,
-                status,
+                profile_hash,
+                final_status,
+                final_created,
                 created_at,
             ),
         )
+    return final_status
+
+
+def _row_to_donor(r: sqlite3.Row, include_sensitive: bool = False) -> Dict[str, Any]:
+    item = {
+        "wallet": r["wallet"],
+        "org_name": r["org_name"],
+        "business_type": r["business_type"],
+        "website": r["website"],
+        "tax_id_hash": r["tax_id_hash"],
+        "profile_hash": r["profile_hash"] if "profile_hash" in r.keys() else "",
+        "status": r["status"],
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"] if "updated_at" in r.keys() else r["created_at"],
+    }
+    if include_sensitive:
+        item["tax_id"] = decrypt_text(r["tax_id_encrypted"]) if r["tax_id_encrypted"] else ""
+        item["contact_email"] = decrypt_text(r["contact_email_encrypted"]) if r["contact_email_encrypted"] else ""
+    return item
+
+
+def get_donor_org(wallet: str, include_sensitive: bool = False) -> Optional[Dict[str, Any]]:
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM donor_orgs WHERE wallet = ?", (wallet.lower(),)).fetchone()
+    if not row:
+        return None
+    return _row_to_donor(row, include_sensitive=include_sensitive)
 
 
 def list_donor_orgs(include_sensitive: bool = False) -> List[Dict[str, Any]]:
     with _get_conn() as conn:
         rows = conn.execute("SELECT * FROM donor_orgs ORDER BY created_at DESC").fetchall()
-    out: List[Dict[str, Any]] = []
-    for r in rows:
-        item = {
-            "wallet": r["wallet"],
-            "org_name": r["org_name"],
-            "business_type": r["business_type"],
-            "website": r["website"],
-            "tax_id_hash": r["tax_id_hash"],
-            "status": r["status"],
-            "created_at": r["created_at"],
-        }
-        if include_sensitive:
-            item["tax_id"] = decrypt_text(r["tax_id_encrypted"]) if r["tax_id_encrypted"] else ""
-            item["contact_email"] = decrypt_text(r["contact_email_encrypted"]) if r["contact_email_encrypted"] else ""
-        out.append(item)
-    return out
+    return [_row_to_donor(r, include_sensitive=include_sensitive) for r in rows]
 
 
 def update_donor_status(wallet: str, status: str) -> bool:
@@ -631,7 +705,7 @@ def update_donor_status(wallet: str, status: str) -> bool:
         return cur.rowcount > 0
 
 
-# --- V2: Committee Profiles ---
+# --- V2/V4: Committee Profiles (Self-Editable) ---
 
 def save_committee_profile(
     *,
@@ -642,42 +716,59 @@ def save_committee_profile(
     profile_hash: str,
     status: str = "Pending",
     created_at: str,
-) -> None:
+    preserve_status: bool = False,
+) -> str:
+    w = wallet.lower()
     with _get_conn() as conn:
+        existing = conn.execute("SELECT status, created_at FROM committee_profiles WHERE wallet = ?", (w,)).fetchone()
+        final_status = existing["status"] if (preserve_status and existing) else status
+        final_created = existing["created_at"] if existing else created_at
         conn.execute(
             """
             INSERT INTO committee_profiles (
-                wallet, full_name, department, email_encrypted, profile_hash, status, created_at
-            ) VALUES (?, ?, ?, ?, ?, ?, ?)
+                wallet, full_name, department, email_encrypted, profile_hash, status, created_at, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(wallet) DO UPDATE SET
                 full_name=excluded.full_name,
                 department=excluded.department,
                 email_encrypted=excluded.email_encrypted,
                 profile_hash=excluded.profile_hash,
                 status=excluded.status,
-                created_at=excluded.created_at
+                created_at=excluded.created_at,
+                updated_at=excluded.updated_at
             """,
-            (wallet.lower(), full_name, department, encrypt_text(email), profile_hash, status, created_at),
+            (w, full_name, department, encrypt_text(email), profile_hash, final_status, final_created, created_at),
         )
+    return final_status
+
+
+def _row_to_committee(r: sqlite3.Row, include_sensitive: bool = False) -> Dict[str, Any]:
+    item = {
+        "wallet": r["wallet"],
+        "full_name": r["full_name"],
+        "department": r["department"],
+        "profile_hash": r["profile_hash"],
+        "status": r["status"],
+        "created_at": r["created_at"],
+        "updated_at": r["updated_at"] if "updated_at" in r.keys() else r["created_at"],
+    }
+    if include_sensitive:
+        item["email"] = decrypt_text(r["email_encrypted"]) if r["email_encrypted"] else ""
+    return item
+
+
+def get_committee_profile(wallet: str, include_sensitive: bool = False) -> Optional[Dict[str, Any]]:
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM committee_profiles WHERE wallet = ?", (wallet.lower(),)).fetchone()
+    if not row:
+        return None
+    return _row_to_committee(row, include_sensitive=include_sensitive)
 
 
 def list_committee_profiles(include_sensitive: bool = False) -> List[Dict[str, Any]]:
     with _get_conn() as conn:
         rows = conn.execute("SELECT * FROM committee_profiles ORDER BY created_at DESC").fetchall()
-    out: List[Dict[str, Any]] = []
-    for r in rows:
-        item = {
-            "wallet": r["wallet"],
-            "full_name": r["full_name"],
-            "department": r["department"],
-            "profile_hash": r["profile_hash"],
-            "status": r["status"],
-            "created_at": r["created_at"],
-        }
-        if include_sensitive:
-            item["email"] = decrypt_text(r["email_encrypted"]) if r["email_encrypted"] else ""
-        out.append(item)
-    return out
+    return [_row_to_committee(r, include_sensitive=include_sensitive) for r in rows]
 
 
 def update_committee_status(wallet: str, status: str) -> bool:
@@ -829,7 +920,115 @@ def confirm_payout_receipt_offchain(anonymized_id: str, confirmed_at: str) -> bo
         return cur.rowcount > 0
 
 
-# --- Persistent Wallet Identity Registry (Auto Role Routing) ---
+# --- V4: Pending Payout Change Requests (does not disturb active payout integrity check) ---
+
+def save_pending_payout_change(
+    *,
+    anonymized_id: str,
+    bank_name: str,
+    account_no: str,
+    account_name: str,
+    promptpay_id: str,
+    qr_encrypted_path: str,
+    qr_filename: str,
+    qr_mime_type: str,
+    qr_sha256: str,
+    new_payout_info_hash: str,
+    reason: str,
+    requested_at: str,
+) -> None:
+    with _get_conn() as conn:
+        conn.execute(
+            """
+            INSERT INTO pending_payout_changes (
+                anonymized_id, bank_name_encrypted, account_no_encrypted, account_name_encrypted,
+                promptpay_encrypted, qr_encrypted_path, qr_filename, qr_mime_type, qr_sha256,
+                new_payout_info_hash, reason, requested_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+            ON CONFLICT(anonymized_id) DO UPDATE SET
+                bank_name_encrypted=excluded.bank_name_encrypted,
+                account_no_encrypted=excluded.account_no_encrypted,
+                account_name_encrypted=excluded.account_name_encrypted,
+                promptpay_encrypted=excluded.promptpay_encrypted,
+                qr_encrypted_path=excluded.qr_encrypted_path,
+                qr_filename=excluded.qr_filename,
+                qr_mime_type=excluded.qr_mime_type,
+                qr_sha256=excluded.qr_sha256,
+                new_payout_info_hash=excluded.new_payout_info_hash,
+                reason=excluded.reason,
+                requested_at=excluded.requested_at
+            """,
+            (
+                anonymized_id,
+                encrypt_text(bank_name),
+                encrypt_text(account_no),
+                encrypt_text(account_name),
+                encrypt_text(promptpay_id),
+                qr_encrypted_path,
+                qr_filename,
+                qr_mime_type,
+                qr_sha256,
+                new_payout_info_hash,
+                reason,
+                requested_at,
+            ),
+        )
+
+
+def get_pending_payout_change(anonymized_id: str) -> Optional[Dict[str, Any]]:
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM pending_payout_changes WHERE anonymized_id = ?", (anonymized_id,)).fetchone()
+    if not row:
+        return None
+    return {
+        "anonymized_id": row["anonymized_id"],
+        "bank_name": decrypt_text(row["bank_name_encrypted"]),
+        "account_no": decrypt_text(row["account_no_encrypted"]),
+        "account_name": decrypt_text(row["account_name_encrypted"]),
+        "promptpay_id": decrypt_text(row["promptpay_encrypted"]) if row["promptpay_encrypted"] else "",
+        "has_qr": bool(row["qr_encrypted_path"]),
+        "qr_filename": row["qr_filename"],
+        "qr_sha256": row["qr_sha256"],
+        "new_payout_info_hash": row["new_payout_info_hash"],
+        "reason": row["reason"],
+        "requested_at": row["requested_at"],
+    }
+
+
+def apply_pending_payout_change(anonymized_id: str, applied_at: str) -> Optional[Dict[str, Any]]:
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM pending_payout_changes WHERE anonymized_id = ?", (anonymized_id,)).fetchone()
+    if not row:
+        return None
+    bank_name = decrypt_text(row["bank_name_encrypted"])
+    account_no = decrypt_text(row["account_no_encrypted"])
+    account_name = decrypt_text(row["account_name_encrypted"])
+    promptpay_id = decrypt_text(row["promptpay_encrypted"]) if row["promptpay_encrypted"] else ""
+    save_payout_account(
+        anonymized_id=anonymized_id,
+        bank_name=bank_name,
+        account_no=account_no,
+        account_name=account_name,
+        promptpay_id=promptpay_id,
+        qr_encrypted_path=row["qr_encrypted_path"],
+        qr_filename=row["qr_filename"],
+        qr_mime_type=row["qr_mime_type"],
+        qr_sha256=row["qr_sha256"],
+        payout_info_hash=row["new_payout_info_hash"],
+        reason=row["reason"] or "Approved payout change",
+        updated_at=applied_at,
+    )
+    delete_pending_payout_change(anonymized_id)
+    return get_payout_account(anonymized_id)
+
+
+def delete_pending_payout_change(anonymized_id: str) -> bool:
+    with _get_conn() as conn:
+        cur = conn.execute("DELETE FROM pending_payout_changes WHERE anonymized_id = ?", (anonymized_id,))
+        return cur.rowcount > 0
+
+
+# --- Persistent Wallet Identity Registry (Auto Role Routing & Student Profile) ---
 
 def upsert_wallet_identity(
     *,
@@ -839,28 +1038,86 @@ def upsert_wallet_identity(
     anonymized_id: str = "",
     status: str = "Active",
     created_at: str,
+    profile_data: Optional[Dict[str, Any]] = None,
+    talent_pool_consent: Optional[bool] = None,
+    profile_hash: str = "",
 ) -> None:
+    w = wallet.lower()
+    prof_enc = encrypt_text(json.dumps(profile_data, ensure_ascii=False)) if profile_data is not None else None
     with _get_conn() as conn:
+        existing = conn.execute("SELECT profile_encrypted, talent_pool_consent, profile_hash, created_at FROM wallet_registry WHERE wallet = ?", (w,)).fetchone()
+        final_prof_enc = prof_enc if prof_enc is not None else (existing["profile_encrypted"] if existing else "")
+        final_consent = (1 if talent_pool_consent else 0) if talent_pool_consent is not None else (existing["talent_pool_consent"] if existing else 1)
+        final_hash = profile_hash or (existing["profile_hash"] if existing else "")
+        final_created = existing["created_at"] if existing else created_at
         conn.execute(
             """
-            INSERT INTO wallet_registry (wallet, role, display_name, anonymized_id, status, created_at)
-            VALUES (?, ?, ?, ?, ?, ?)
+            INSERT INTO wallet_registry (
+                wallet, role, display_name, anonymized_id, status, created_at,
+                profile_encrypted, talent_pool_consent, profile_hash, updated_at
+            ) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
             ON CONFLICT(wallet) DO UPDATE SET
                 role=excluded.role,
                 display_name=CASE WHEN excluded.display_name != '' THEN excluded.display_name ELSE wallet_registry.display_name END,
                 anonymized_id=CASE WHEN excluded.anonymized_id != '' THEN excluded.anonymized_id ELSE wallet_registry.anonymized_id END,
-                status=excluded.status
+                status=excluded.status,
+                profile_encrypted=excluded.profile_encrypted,
+                talent_pool_consent=excluded.talent_pool_consent,
+                profile_hash=excluded.profile_hash,
+                updated_at=excluded.updated_at
             """,
-            (wallet.lower(), role, display_name, anonymized_id, status, created_at),
+            (w, role, display_name, anonymized_id, status, final_created, final_prof_enc, final_consent, final_hash, created_at),
         )
+
+
+def get_student_profile_by_wallet(wallet: str) -> Optional[Dict[str, Any]]:
+    w = wallet.lower()
+    with _get_conn() as conn:
+        row = conn.execute("SELECT * FROM wallet_registry WHERE wallet = ?", (w,)).fetchone()
+        app_row = None
+        if row and row["anonymized_id"]:
+            app_row = conn.execute(
+                "SELECT anonymized_id, profile_encrypted, talent_pool_consent, github_url, profile_hash FROM applications WHERE anonymized_id = ?",
+                (row["anonymized_id"],),
+            ).fetchone()
+    if not row:
+        return None
+    profile: Dict[str, Any] = {}
+    consent = bool(row["talent_pool_consent"])
+    p_hash = row["profile_hash"] or ""
+    if app_row and app_row["profile_encrypted"]:
+        try:
+            profile = json.loads(decrypt_text(app_row["profile_encrypted"]))
+            consent = bool(app_row["talent_pool_consent"])
+            p_hash = app_row["profile_hash"] or p_hash
+        except Exception:
+            profile = {}
+    elif row["profile_encrypted"]:
+        try:
+            profile = json.loads(decrypt_text(row["profile_encrypted"]))
+        except Exception:
+            profile = {}
+    if not profile.get("full_name") and row["display_name"]:
+        profile["full_name"] = row["display_name"]
+    return {
+        "wallet": w,
+        "role": row["role"],
+        "anonymized_id": row["anonymized_id"],
+        "display_name": profile.get("full_name") or row["display_name"],
+        "profile": profile,
+        "talent_pool_consent": consent,
+        "profile_hash": p_hash,
+        "has_submitted_application": bool(app_row),
+        "updated_at": row["updated_at"] or row["created_at"],
+    }
 
 
 def get_wallet_identity(wallet: str) -> Optional[Dict[str, Any]]:
     w = wallet.lower()
     with _get_conn() as conn:
         row = conn.execute("SELECT * FROM wallet_registry WHERE wallet = ?", (w,)).fetchone()
-        donor_row = conn.execute("SELECT org_name, status FROM donor_orgs WHERE wallet = ?", (w,)).fetchone()
-        comm_row = conn.execute("SELECT full_name, department, status FROM committee_profiles WHERE wallet = ?", (w,)).fetchone()
+        donor_row = conn.execute("SELECT org_name, status, tax_id_hash, profile_hash FROM donor_orgs WHERE wallet = ?", (w,)).fetchone()
+        comm_row = conn.execute("SELECT full_name, department, status, profile_hash FROM committee_profiles WHERE wallet = ?", (w,)).fetchone()
 
     if donor_row:
         return {
@@ -869,6 +1126,9 @@ def get_wallet_identity(wallet: str) -> Optional[Dict[str, Any]]:
             "display_name": donor_row["org_name"],
             "anonymized_id": "",
             "status": donor_row["status"],
+            "tax_id_hash": donor_row["tax_id_hash"],
+            "profile_hash": donor_row["profile_hash"] or "",
+            "has_offchain_profile": True,
         }
     if comm_row:
         return {
@@ -878,6 +1138,8 @@ def get_wallet_identity(wallet: str) -> Optional[Dict[str, Any]]:
             "department": comm_row["department"],
             "anonymized_id": "",
             "status": comm_row["status"],
+            "profile_hash": comm_row["profile_hash"] or "",
+            "has_offchain_profile": True,
         }
     if row:
         return {
@@ -886,6 +1148,8 @@ def get_wallet_identity(wallet: str) -> Optional[Dict[str, Any]]:
             "display_name": row["display_name"],
             "anonymized_id": row["anonymized_id"],
             "status": row["status"],
+            "profile_hash": row["profile_hash"] or "",
+            "has_offchain_profile": True,
         }
     return None
 

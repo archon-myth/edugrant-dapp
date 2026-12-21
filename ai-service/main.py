@@ -9,15 +9,21 @@ from pydantic import BaseModel
 
 from blockchain_engine import chain_instance
 from storage_db import (
+    apply_pending_payout_change,
     confirm_payout_receipt_offchain,
+    delete_pending_payout_change,
     get_appeal_record,
     get_application_profile,
     get_application_report,
+    get_committee_profile,
     get_decrypted_application_file,
     get_decrypted_qr_file,
     get_decrypted_transfer_slip_file,
+    get_donor_org,
     get_payout_account,
+    get_pending_payout_change,
     get_public_stats,
+    get_student_profile_by_wallet,
     get_transfer_slip_info,
     get_wallet_identity,
     list_committee_profiles,
@@ -31,8 +37,10 @@ from storage_db import (
     save_encrypted_slip,
     save_encrypted_upload,
     save_payout_account,
+    save_pending_payout_change,
     save_transfer_slip,
     tamper_payout_account_for_demo,
+    update_application_profile_only,
     update_committee_status,
     update_donor_status,
     upsert_wallet_identity,
@@ -48,9 +56,9 @@ from verifier import (
 )
 
 app = FastAPI(
-    title="EduGrant AI & Encrypted Off-Chain Service",
-    description="AI Fraud Detection, Merit Scoring, Slip OCR, Encrypted Off-Chain DB & e-Donation API",
-    version="1.2.0",
+    title="EduGrant V4 AI & Encrypted Off-Chain Service",
+    description="AI Fraud Detection, Merit Scoring, Slip OCR, Self-Editable Profiles, Encrypted Off-Chain DB & e-Donation API",
+    version="4.0.0",
 )
 
 app.add_middleware(
@@ -122,6 +130,52 @@ class StudentRegisterRequest(BaseModel):
     wallet: str
     full_name: str
     anonymized_id: str = ""
+
+
+class StudentProfileUpdateRequest(BaseModel):
+    wallet: str
+    anonymized_id: str = ""
+    full_name: str = ""
+    student_id: str = ""
+    faculty: str = ""
+    major: str = ""
+    email: str = ""
+    phone: str = ""
+    github_url: str = ""
+    talent_pool_consent: bool = True
+
+
+def _compute_student_profile_hash(profile_data: Dict[str, Any], consent: bool) -> str:
+    return compute_json_bytes32({
+        "full_name": (profile_data.get("full_name") or "").strip(),
+        "student_id": (profile_data.get("student_id") or "").strip(),
+        "faculty": (profile_data.get("faculty") or "").strip(),
+        "major": (profile_data.get("major") or "").strip(),
+        "email": (profile_data.get("email") or "").strip(),
+        "phone": (profile_data.get("phone") or "").strip(),
+        "github_url": (profile_data.get("github_url") or "").strip(),
+        "talent_pool_consent": bool(consent),
+    })
+
+
+def _compute_donor_profile_hash(payload: DonorRegisterRequest) -> str:
+    return compute_json_bytes32({
+        "wallet": payload.wallet.strip().lower(),
+        "org_name": payload.org_name.strip(),
+        "business_type": payload.business_type.strip(),
+        "website": payload.website.strip(),
+        "tax_id": payload.tax_id.strip(),
+        "contact_email": payload.contact_email.strip(),
+    })
+
+
+def _compute_committee_profile_hash(payload: CommitteeRegisterRequest) -> str:
+    return compute_json_bytes32({
+        "wallet": payload.wallet.strip().lower(),
+        "full_name": payload.full_name.strip(),
+        "department": payload.department.strip(),
+        "email": payload.email.strip(),
+    })
 
 
 @app.get("/health")
@@ -260,6 +314,7 @@ async def evaluate_application(
         "phone": phone.strip(),
         "github_url": github_url.strip(),
     }
+    student_profile_hash = _compute_student_profile_hash(profile_data, consent_bool)
 
     evaluated_at = datetime.now(timezone.utc).isoformat()
     payout_info_hash = ""
@@ -313,6 +368,7 @@ async def evaluate_application(
         "encrypted_storage": files_meta[0]["encrypted_file_path"],
         "document_hash": document_hash,
         "payout_info_hash": payout_info_hash,
+        "profile_hash": student_profile_hash,
         "talent_pool_consent": consent_bool,
         "verification": verification,
         "scoring": scoring,
@@ -338,6 +394,7 @@ async def evaluate_application(
         profile_data=profile_data,
         talent_pool_consent=consent_bool,
         files_meta=files_meta,
+        profile_hash=student_profile_hash,
     )
     if wallet.strip():
         upsert_wallet_identity(
@@ -347,6 +404,9 @@ async def evaluate_application(
             anonymized_id=anonymized_id,
             status="Active",
             created_at=evaluated_at,
+            profile_data=profile_data,
+            talent_pool_consent=consent_bool,
+            profile_hash=student_profile_hash,
         )
 
     return full_record
@@ -574,11 +634,12 @@ def reset_custom_chain():
     }
 
 
-# --- V2: Donor KYB & Committee Onboarding ---
+# --- V2/V4: Donor KYB & Committee Onboarding + Self-Editable Profiles ---
 
 @app.post("/api/donors/register")
 def register_donor_org(payload: DonorRegisterRequest):
     tax_hash = compute_sha256_bytes32(payload.tax_id.strip().encode("utf-8"))
+    prof_hash = _compute_donor_profile_hash(payload)
     created_at = datetime.now(timezone.utc).isoformat()
     save_donor_org(
         wallet=payload.wallet,
@@ -588,15 +649,66 @@ def register_donor_org(payload: DonorRegisterRequest):
         tax_id=payload.tax_id.strip(),
         contact_email=payload.contact_email.strip(),
         tax_id_hash=tax_hash,
+        profile_hash=prof_hash,
         status="Pending",
         created_at=created_at,
+        preserve_status=False,
     )
-    return {"wallet": payload.wallet.lower(), "org_name": payload.org_name, "tax_id_hash": tax_hash, "status": "Pending"}
+    return {
+        "wallet": payload.wallet.lower(),
+        "org_name": payload.org_name.strip(),
+        "tax_id_hash": tax_hash,
+        "profile_hash": prof_hash,
+        "status": "Pending",
+    }
+
+
+@app.post("/api/donors/update-profile")
+def update_donor_profile(payload: DonorRegisterRequest):
+    """
+    Allow a donor (including one auto-approved via createScholarship) to fill/update encrypted org info.
+    SECURITY: Never escalates DB status to Approved — preserves existing status or saves as Pending for new rows.
+    On-chain EduGrantV4.isDonor(wallet) remains the authoritative approval state.
+    """
+    if not payload.org_name.strip() or not payload.tax_id.strip():
+        raise HTTPException(status_code=400, detail="กรุณากรอกชื่อองค์กรและ Tax ID")
+    tax_hash = compute_sha256_bytes32(payload.tax_id.strip().encode("utf-8"))
+    prof_hash = _compute_donor_profile_hash(payload)
+    updated_at = datetime.now(timezone.utc).isoformat()
+    final_status = save_donor_org(
+        wallet=payload.wallet,
+        org_name=payload.org_name.strip(),
+        business_type=payload.business_type.strip(),
+        website=payload.website.strip(),
+        tax_id=payload.tax_id.strip(),
+        contact_email=payload.contact_email.strip(),
+        tax_id_hash=tax_hash,
+        profile_hash=prof_hash,
+        status="Pending",
+        created_at=updated_at,
+        preserve_status=True,
+    )
+    return {
+        "wallet": payload.wallet.lower(),
+        "org_name": payload.org_name.strip(),
+        "tax_id_hash": tax_hash,
+        "profile_hash": prof_hash,
+        "status": final_status,
+        "updated_at": updated_at,
+    }
 
 
 @app.get("/api/donors")
 def get_donors(include_sensitive: bool = Query(False)):
     return {"donors": list_donor_orgs(include_sensitive=include_sensitive)}
+
+
+@app.get("/api/donors/{wallet}")
+def get_single_donor(wallet: str, include_sensitive: bool = Query(False)):
+    d = get_donor_org(wallet, include_sensitive=include_sensitive)
+    if not d:
+        raise HTTPException(status_code=404, detail="Donor organization profile not found")
+    return d
 
 
 @app.post("/api/donors/{wallet}/status")
@@ -611,7 +723,7 @@ def set_donor_status(wallet: str, payload: StatusUpdateRequest):
 
 @app.post("/api/committees/register")
 def register_committee(payload: CommitteeRegisterRequest):
-    prof_hash = compute_json_bytes32(payload.model_dump())
+    prof_hash = _compute_committee_profile_hash(payload)
     created_at = datetime.now(timezone.utc).isoformat()
     save_committee_profile(
         wallet=payload.wallet,
@@ -621,13 +733,56 @@ def register_committee(payload: CommitteeRegisterRequest):
         profile_hash=prof_hash,
         status="Pending",
         created_at=created_at,
+        preserve_status=False,
     )
-    return {"wallet": payload.wallet.lower(), "full_name": payload.full_name, "profile_hash": prof_hash, "status": "Pending"}
+    return {
+        "wallet": payload.wallet.lower(),
+        "full_name": payload.full_name.strip(),
+        "profile_hash": prof_hash,
+        "status": "Pending",
+    }
+
+
+@app.post("/api/committees/update-profile")
+def update_committee_profile(payload: CommitteeRegisterRequest):
+    """
+    Allow a committee member (including Admin or directly-approved wallets) to fill/update encrypted profile info.
+    SECURITY: Preserves existing DB status (never self-approves). On-chain isCommittee() is authoritative.
+    """
+    if not payload.full_name.strip():
+        raise HTTPException(status_code=400, detail="กรุณากรอกชื่อ-นามสกุล")
+    prof_hash = _compute_committee_profile_hash(payload)
+    updated_at = datetime.now(timezone.utc).isoformat()
+    final_status = save_committee_profile(
+        wallet=payload.wallet,
+        full_name=payload.full_name.strip(),
+        department=payload.department.strip(),
+        email=payload.email.strip(),
+        profile_hash=prof_hash,
+        status="Pending",
+        created_at=updated_at,
+        preserve_status=True,
+    )
+    return {
+        "wallet": payload.wallet.lower(),
+        "full_name": payload.full_name.strip(),
+        "profile_hash": prof_hash,
+        "status": final_status,
+        "updated_at": updated_at,
+    }
 
 
 @app.get("/api/committees")
 def get_committees(include_sensitive: bool = Query(False)):
     return {"committees": list_committee_profiles(include_sensitive=include_sensitive)}
+
+
+@app.get("/api/committees/{wallet}")
+def get_single_committee(wallet: str, include_sensitive: bool = Query(False)):
+    c = get_committee_profile(wallet, include_sensitive=include_sensitive)
+    if not c:
+        raise HTTPException(status_code=404, detail="Committee profile not found")
+    return c
 
 
 @app.post("/api/committees/{wallet}/status")
@@ -638,6 +793,67 @@ def set_committee_status(wallet: str, payload: StatusUpdateRequest):
     if not ok:
         raise HTTPException(status_code=404, detail="Committee profile not found")
     return {"wallet": wallet.lower(), "status": payload.status}
+
+
+@app.get("/api/students/{wallet}")
+def get_student_profile(wallet: str):
+    rec = get_student_profile_by_wallet(wallet)
+    if not rec:
+        raise HTTPException(status_code=404, detail="Student profile not found")
+    return rec
+
+
+@app.post("/api/students/update-profile")
+def update_student_profile(payload: StudentProfileUpdateRequest):
+    """
+    Update student editable off-chain contact info & PDPA consent ONLY.
+    Never modifies locked document_hash, payout_info_hash, AI scores, or verification_status.
+    Returns deterministic profile_hash so student can sync to EduGrantV4.updateApplicantProfileHash().
+    """
+    now = datetime.now(timezone.utc).isoformat()
+    existing = get_student_profile_by_wallet(payload.wallet)
+    anon_id = (
+        payload.anonymized_id.strip()
+        or (existing.get("anonymized_id") if existing else "")
+        or f"STU-{datetime.now(timezone.utc).strftime('%Y')}-{payload.wallet[-4:].upper()}"
+    )
+    profile_data = {
+        "full_name": payload.full_name.strip(),
+        "student_id": payload.student_id.strip(),
+        "faculty": payload.faculty.strip(),
+        "major": payload.major.strip(),
+        "email": payload.email.strip(),
+        "phone": payload.phone.strip(),
+        "github_url": payload.github_url.strip(),
+    }
+    p_hash = _compute_student_profile_hash(profile_data, payload.talent_pool_consent)
+    upsert_wallet_identity(
+        wallet=payload.wallet,
+        role="student",
+        display_name=profile_data["full_name"] or anon_id,
+        anonymized_id=anon_id,
+        status="Active",
+        created_at=now,
+        profile_data=profile_data,
+        talent_pool_consent=payload.talent_pool_consent,
+        profile_hash=p_hash,
+    )
+    updated_app = update_application_profile_only(
+        anonymized_id=anon_id,
+        profile_data=profile_data,
+        talent_pool_consent=payload.talent_pool_consent,
+        github_url=profile_data["github_url"],
+        profile_hash=p_hash,
+    )
+    return {
+        "wallet": payload.wallet.lower(),
+        "anonymized_id": anon_id,
+        "profile": profile_data,
+        "talent_pool_consent": payload.talent_pool_consent,
+        "profile_hash": p_hash,
+        "updated_application": updated_app,
+        "updated_at": now,
+    }
 
 
 # --- V2: Direct P2P Payout Account & PromptPay QR (Tamper-Evident) ---
@@ -730,6 +946,81 @@ def read_payout_qr(anonymized_id: str):
         media_type=rec["mime_type"],
         headers={"Content-Disposition": f'inline; filename="{rec["filename"]}"'},
     )
+
+
+@app.post("/api/payout/{anonymized_id}/request-change")
+async def create_pending_payout_change(
+    anonymized_id: str,
+    bank_name: str = Form(...),
+    account_no: str = Form(...),
+    account_name: str = Form(...),
+    promptpay_id: str = Form(""),
+    reason: str = Form("ขอเปลี่ยนบัญชีรับเงิน"),
+    qr_file: Optional[UploadFile] = File(None),
+):
+    qr_path = ""
+    qr_fname = ""
+    qr_mime = ""
+    qr_hash = ""
+    if qr_file is not None and qr_file.filename:
+        qr_bytes = await qr_file.read()
+        if qr_bytes:
+            qr_fname = qr_file.filename
+            qr_mime = qr_file.content_type or "image/png"
+            qr_hash = compute_sha256_bytes32(qr_bytes)
+            qr_path = save_encrypted_qr(f"{anonymized_id}_pending", qr_fname, qr_bytes)
+    new_hash = compute_payout_info_hash(
+        bank_name=bank_name,
+        account_no=account_no,
+        account_name=account_name,
+        promptpay_id=promptpay_id,
+        qr_sha256=qr_hash,
+    )
+    now = datetime.now(timezone.utc).isoformat()
+    save_pending_payout_change(
+        anonymized_id=anonymized_id,
+        bank_name=bank_name.strip(),
+        account_no=account_no.strip(),
+        account_name=account_name.strip(),
+        promptpay_id=promptpay_id.strip(),
+        qr_encrypted_path=qr_path,
+        qr_filename=qr_fname,
+        qr_mime_type=qr_mime,
+        qr_sha256=qr_hash,
+        new_payout_info_hash=new_hash,
+        reason=reason.strip(),
+        requested_at=now,
+    )
+    return {
+        "anonymized_id": anonymized_id,
+        "new_payout_info_hash": new_hash,
+        "qr_sha256": qr_hash,
+        "reason": reason.strip(),
+        "requested_at": now,
+    }
+
+
+@app.get("/api/payout/{anonymized_id}/pending-change")
+def read_pending_payout_change(anonymized_id: str):
+    rec = get_pending_payout_change(anonymized_id)
+    if not rec:
+        raise HTTPException(status_code=404, detail="No pending payout change request")
+    return rec
+
+
+@app.post("/api/payout/{anonymized_id}/apply-change")
+def apply_payout_change_endpoint(anonymized_id: str):
+    now = datetime.now(timezone.utc).isoformat()
+    rec = apply_pending_payout_change(anonymized_id, now)
+    if not rec:
+        raise HTTPException(status_code=404, detail="No pending payout change request to apply")
+    return {"applied": True, "anonymized_id": anonymized_id, "payout_info_hash": rec["stored_payout_info_hash"], "updated_at": now}
+
+
+@app.delete("/api/payout/{anonymized_id}/pending-change")
+def clear_pending_payout_change(anonymized_id: str):
+    ok = delete_pending_payout_change(anonymized_id)
+    return {"deleted": ok, "anonymized_id": anonymized_id}
 
 
 @app.post("/api/payout/{anonymized_id}/tamper-test")

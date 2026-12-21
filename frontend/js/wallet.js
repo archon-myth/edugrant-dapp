@@ -27,28 +27,43 @@ function updateAccessWarnings() {
   const r = state.roles;
   const studentNotice = $("studentSoloNotice");
   if (studentNotice) {
-    studentNotice.style.display = r.isAdmin ? "block" : "none";
-    studentNotice.textContent =
-      "โหมด Admin Demo: คุณสามารถทดสอบสมัครในมุมมองนักศึกษาได้ — ผู้ใช้จริงจะเห็นเฉพาะหน้าตามสิทธิ์ของกระเป๋าตนเอง";
+    if (r.isAdmin) {
+      studentNotice.className = "alert info";
+      studentNotice.style.display = "block";
+      studentNotice.textContent =
+        "โหมด Admin Demo: คุณสามารถทดสอบสมัครในมุมมองนักศึกษาได้ — ระบบยังแยกสิทธิ์ตาม Smart Contract เหมือนเดิม";
+    } else if (state.identity === "new") {
+      studentNotice.className = "alert warning";
+      studentNotice.style.display = "block";
+      studentNotice.innerHTML =
+        `กระเป๋านี้ยังไม่ได้ลงทะเบียนบทบาท — แนะนำกดแท็บ <strong>✨ ลงทะเบียนสิทธิ์</strong> ด้านบนก่อนส่งใบสมัคร เพื่อให้ระบบจดจำกระเป๋าของคุณ`;
+    } else if (state.identity !== "student" && state.identity !== "guest") {
+      studentNotice.className = "alert warning";
+      studentNotice.style.display = "block";
+      studentNotice.textContent =
+        `กระเป๋านี้มีบทบาทเป็น "${identityLabelTH()}" — สามารถดูฟอร์มมุมมองนักศึกษาได้ (หากจะทดสอบสมัคร แนะนำใช้กระเป๋านักศึกษาแยก)`;
+    } else {
+      studentNotice.style.display = "none";
+    }
   }
 
   const canUni = r.isAdmin || r.isCommittee || r.isOracle;
   if ($("uniAccessWarning")) {
     $("uniAccessWarning").style.display = canUni ? "none" : "block";
     $("uniAccessWarning").textContent =
-      "กระเป๋านี้ไม่มีสิทธิ์เป็น Admin หรือกรรมการ — ดูข้อมูลได้เท่านั้น";
+      "🔒 กระเป๋านี้ยังไม่มีสิทธิ์เป็น Admin หรือกรรมการ — ดูข้อมูลได้เท่านั้น (Smart Contract จะปฏิเสธ Transaction แก้ไข)";
   }
 
   const canDonor = r.isAdmin || r.isDonor;
   if ($("donorAccessWarning")) {
     $("donorAccessWarning").style.display = canDonor ? "none" : "block";
     $("donorAccessWarning").textContent =
-      "กระเป๋านี้ยังไม่ได้รับอนุมัติเป็นองค์กรผู้ให้ทุน — กรุณาลงทะเบียน KYB และรอ Admin อนุมัติ";
+      "🔒 กระเป๋านี้ยังไม่ได้รับอนุมัติเป็นองค์กรผู้ให้ทุน — กรุณาลงทะเบียน KYB ด้านล่าง (หรือที่แท็บ ✨ ลงทะเบียนสิทธิ์) และรอ Admin อนุมัติ";
   }
 
-  // Hide KYB register box inside donor view if already approved donor
+  // Always keep donorKybCard visible so Approved donors (including auto-approved) can fill/edit org profile!
   if ($("donorKybCard")) {
-    $("donorKybCard").style.display = state.identity === "donor" || state.identity === "admin" ? "none" : "block";
+    $("donorKybCard").style.display = "block";
   }
 }
 
@@ -56,15 +71,17 @@ async function detectIdentityAndRoles() {
   const contract = getContract(false);
   const me = state.account.toLowerCase();
 
-  // 1) Read On-chain roles
+  // 1) Read On-chain roles & profiles
   try {
-    const [adminAddr, oracleAddr, councilAddr, isComm, isDon, quorum] = await Promise.all([
+    const [adminAddr, oracleAddr, councilAddr, isComm, isDon, quorum, onDonor, onComm] = await Promise.all([
       contract.universityAdmin(),
       contract.aiOracle(),
       contract.studentCouncil(),
       contract.isCommittee(state.account),
       contract.isDonor(state.account),
       contract.committeeQuorum().catch(() => 1n),
+      contract.getDonorOrg(state.account).catch(() => null),
+      contract.getCommitteeMember(state.account).catch(() => null),
     ]);
     state.roles = {
       adminAddr,
@@ -77,6 +94,27 @@ async function detectIdentityAndRoles() {
       isDonor: Boolean(isDon),
       committeeQuorum: Number(quorum || 1),
     };
+    state.onchainDonor = onDonor && Number(onDonor.registeredAt || 0) > 0
+      ? {
+          wallet: onDonor.wallet,
+          orgName: onDonor.orgName,
+          taxIdHash: onDonor.taxIdHash,
+          profileHash: onDonor.profileHash,
+          status: Number(onDonor.status),
+          registeredAt: Number(onDonor.registeredAt),
+          updatedAt: Number(onDonor.updatedAt || onDonor.registeredAt),
+        }
+      : null;
+    state.onchainCommittee = onComm && Number(onComm.registeredAt || 0) > 0
+      ? {
+          wallet: onComm.wallet,
+          fullName: onComm.fullName,
+          profileHash: onComm.profileHash,
+          status: Number(onComm.status),
+          registeredAt: Number(onComm.registeredAt),
+          updatedAt: Number(onComm.updatedAt || onComm.registeredAt),
+        }
+      : null;
   } catch (err) {
     toast(`อ่านสิทธิ์จากสัญญาไม่สำเร็จ: ${err.message}`, "warning");
   }
@@ -120,6 +158,9 @@ async function detectIdentityAndRoles() {
   updateTopRoleBadge();
   updateAccessWarnings();
   updateNavForIdentity();
+  if (typeof loadStudentSelfProfileForm === "function") loadStudentSelfProfileForm();
+  if (typeof loadCommitteeSelfProfileForm === "function") loadCommitteeSelfProfileForm();
+  if (typeof loadDonorSelfProfileForm === "function") loadDonorSelfProfileForm();
 }
 
 function renderPendingScreen() {
@@ -263,10 +304,12 @@ async function refreshAllOnChain(skipListReload = false) {
         pledgedSlots: Number(s.pledgedSlots),
         appealDeadline: Number(s.appealDeadline),
         finalized: Boolean(s.finalized),
+        allowOpenPledge: Boolean(s.allowOpenPledge),
       };
+      const modeLabel = s.allowOpenPledge ? "🟢 เปิดจองเอง" : "🔒 เฉพาะผู้ให้ทุนที่ระบุ";
       $("scholarshipQuickMeta").textContent =
         `เกณฑ์: GPA ${s.gpaWeight}% | รางวัล ${s.awardWeight}% | โครงงาน ${s.projectWeight}% | ` +
-        `ผู้ให้ทุนร่วม: ${s.pledgedSlots}/${s.maxRecipients} ที่นั่ง | ` +
+        `ผู้ให้ทุน: ${s.pledgedSlots}/${s.maxRecipients} ที่นั่ง (${modeLabel}) | ` +
         (s.finalized ? "🔒 Finalized" : `ปิดอุทธรณ์: ${formatThaiDate(s.appealDeadline)}`);
 
       const addrs = await contract.getApplicants(scholarshipId);
@@ -283,7 +326,9 @@ async function refreshAllOnChain(skipListReload = false) {
           applicant: app.applicant,
           documentHash: app.documentHash,
           payoutInfoHash: app.payoutInfoHash,
+          profileHash: app.profileHash || ethers.ZeroHash,
           submittedAt: Number(app.submittedAt),
+          profileUpdatedAt: Number(app.profileUpdatedAt || app.submittedAt || 0),
           verificationStatus: Number(app.verificationStatus),
           gpaScore: Number(app.gpaScore),
           awardScore: Number(app.awardScore),
@@ -314,7 +359,11 @@ async function refreshAllOnChain(skipListReload = false) {
           appealVotes: votes.map((v) => ({
             reviewer: v.reviewer,
             approveOverride: Boolean(v.approveOverride),
+            proposedGpa: Number(v.proposedGpa || 0),
+            proposedAward: Number(v.proposedAward || 0),
+            proposedProject: Number(v.proposedProject || 0),
             reason: v.reason,
+            votedAt: Number(v.votedAt || 0),
           })),
           payoutChanges: payoutLogs.map((p) => ({
             timestamp: Number(p.timestamp),
@@ -327,13 +376,17 @@ async function refreshAllOnChain(skipListReload = false) {
       }
       state.applicants = list;
       if (typeof renderPoolPledgePanel === "function") renderPoolPledgePanel(contract, scholarshipId);
+      if (typeof renderAdminFundingPanel === "function") renderAdminFundingPanel(contract, scholarshipId);
     }
 
     updateStepper();
     if (typeof renderMyApplication === "function") renderMyApplication();
     if (typeof renderUniversityQueue === "function") renderUniversityQueue();
     if (typeof renderRolesSummary === "function") renderRolesSummary();
-    if (typeof loadApprovalQueues === "function") loadApprovalQueues();
+    if (typeof loadApprovalQueues === "function") await loadApprovalQueues();
+    if (typeof renderPoolPledgePanel === "function" && state.scholarship) renderPoolPledgePanel(contract, scholarshipId);
+    if (typeof renderAdminFundingPanel === "function" && state.scholarship) renderAdminFundingPanel(contract, scholarshipId);
+    if (typeof renderAdminPayoutRequests === "function") renderAdminPayoutRequests(contract, scholarshipId);
     if (typeof renderDonorWinners === "function") renderDonorWinners();
     if (typeof renderAuditView === "function") renderAuditView();
   } catch (err) {
@@ -383,6 +436,21 @@ async function loadPublicStats() {
 
 // --- Onboarding Form Actions (New Wallet) ---
 function bindWalletAndOnboardingEvents() {
+  // Segmented role picker inside onboarding card
+  document.querySelectorAll(".onboard-tab[data-ob-role]").forEach((btn) => {
+    btn.addEventListener("click", () => {
+      const role = btn.dataset.obRole;
+      document.querySelectorAll(".onboard-tab[data-ob-role]").forEach((b) => {
+        const active = b.dataset.obRole === role;
+        b.classList.toggle("active", active);
+        b.setAttribute("aria-selected", String(active));
+      });
+      document.querySelectorAll(".onboard-pane").forEach((p) => {
+        p.classList.toggle("active", p.id === `ob-pane-${role}`);
+      });
+    });
+  });
+
   $("connectWalletBtn").addEventListener("click", connectWallet);
   $("heroConnectBtn").addEventListener("click", connectWallet);
   $("heroRefreshBtn").addEventListener("click", () => {
@@ -452,7 +520,7 @@ function bindWalletAndOnboardingEvents() {
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || "Register donor failed");
-      const tx = await getContract(true).registerDonor(d.org_name, d.tax_id_hash);
+      const tx = await getContract(true).registerDonor(d.org_name, d.tax_id_hash, d.profile_hash);
       await tx.wait();
       await detectIdentityAndRoles();
       renderPendingScreen();
@@ -478,7 +546,7 @@ function bindWalletAndOnboardingEvents() {
       });
       const d = await res.json();
       if (!res.ok) throw new Error(d.detail || "Request committee failed");
-      const tx = await getContract(true).requestCommittee(d.profile_hash);
+      const tx = await getContract(true).requestCommittee(d.full_name, d.profile_hash);
       await tx.wait();
       await detectIdentityAndRoles();
       renderPendingScreen();

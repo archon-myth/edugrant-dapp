@@ -6,16 +6,16 @@
 
 ## 1. รายการไฟล์ทดสอบในโฟลเดอร์ `sample-docs/`
 
-| ไฟล์ | ประเภท | ใช้ทดสอบเคส | ผลที่คาดหวัง |
+| โฟลเดอร์ / ไฟล์ | ประเภท | ใช้ทดสอบเคส | ผลที่คาดหวัง |
 | :--- | :--- | :--- | :--- |
-| `01_transcript_valid_STU001.pdf` | Transcript PDF | `STU-2026-001` (QR: `SUT-CERT-2026-001`) | ✅ `Verified` |
-| `02_certificate_valid_STU002.png` | Certificate PNG | `STU-2026-002` (QR: `ICPC-2025-102`) | ✅ `Verified` |
-| `03_certificate_edited_FAKE.pdf` | Fake PDF (`Photoshop`) | `STU-2026-003` (QR: `FAKE-999`) | 🚨 `Flagged` |
-| `04_certificate_edited_FAKE.png` | Fake PNG (`GIMP`) | `STU-2026-004` | 🚨 `Flagged` |
-| `05_transfer_slip_sample.png` | Transfer Slip PNG | ผู้ให้ทุนอัปโหลดหลังโอนตรง (`50,000 THB`) | ✅ ได้ `Transfer_Slip_Hash` + AI อ่านยอดเงิน/เลขอ้างอิง |
-| `06_promptpay_qr_STU001.png` | PromptPay QR PNG | นักศึกษา `STU-2026-001` แนบคู่เลขบัญชี `123-4-56789-0` | ✅ แสดงในหน้าผู้ให้ทุน + ตรวจ `payoutInfoHash` |
-| `07_promptpay_qr_STU002.png` | PromptPay QR PNG | นักศึกษา `STU-2026-002` แนบคู่เลขบัญชี `456-7-89012-3` | ✅ แสดงในหน้าผู้ให้ทุน + ตรวจ `payoutInfoHash` |
-| `08_portfolio_valid_STU001.pdf` | Portfolio PDF | แนบช่องที่ 3 (Portfolio) คู่กับ `01_transcript_valid_STU001.pdf` | ✅ รวมเป็น `Document_Hash` เดียว |
+| `STU-2026-001_Jakkapol/01_transcript_valid_STU001.pdf` | Transcript PDF | `STU-2026-001` (QR: `SUT-CERT-2026-001`) | ✅ `Verified` |
+| `STU-2026-001_Jakkapol/08_portfolio_valid_STU001.pdf` | Portfolio PDF | แนบช่องที่ 3 (Portfolio) คู่กับ Transcript | ✅ รวมเป็น `Document_Hash` เดียว |
+| `STU-2026-001_Jakkapol/06_promptpay_qr_STU001.png` | PromptPay QR PNG | นักศึกษา `STU-2026-001` แนบคู่เลขบัญชี `123-4-56789-0` | ✅ แสดงในหน้าผู้ให้ทุน + ตรวจ `payoutInfoHash` |
+| `STU-2026-002_Natthida/02_certificate_valid_STU002.png` | Certificate PNG | `STU-2026-002` (QR: `ICPC-2025-102`) | ✅ `Verified` |
+| `STU-2026-002_Natthida/07_promptpay_qr_STU002.png` | PromptPay QR PNG | นักศึกษา `STU-2026-002` แนบคู่เลขบัญชี `456-7-89012-3` | ✅ แสดงในหน้าผู้ให้ทุน + ตรวจ `payoutInfoHash` |
+| `STU-2026-003_Fake_PDF/03_certificate_edited_FAKE.pdf` | Fake PDF (`Photoshop`) | `STU-2026-003` (QR: `FAKE-999`) | 🚨 `Flagged` |
+| `STU-2026-004_Fake_PNG/04_certificate_edited_FAKE.png` | Fake PNG (`GIMP`) | `STU-2026-004` | 🚨 `Flagged` |
+| `Donor_Transfer_Slip/05_transfer_slip_sample.png` | Transfer Slip PNG | ผู้ให้ทุนอัปโหลดหลังโอนตรง (`50,000 THB`) | ✅ ได้ `Transfer_Slip_Hash` + AI อ่านยอดเงิน/เลขอ้างอิง |
 
 ---
 
@@ -31,9 +31,9 @@
 | GPA / รางวัล / โครงงาน | `3.85` / `National` / `3` | `3.92` / `International` / `4` | `4.00` / `National` / `5` |
 | รหัส QR เกียรติบัตร | `SUT-CERT-2026-001` | `ICPC-2025-102` | `FAKE-999` |
 | ธนาคาร / เลขบัญชี | `KBANK` / `123-4-56789-0` | `SCB` / `456-7-89012-3` | `BBL` / `111-1-11111-1` |
-| PromptPay QR | `06_promptpay_qr_STU001.png` | `07_promptpay_qr_STU002.png` | *(ไม่ต้องแนบ)* |
-| ไฟล์ Transcript / Cert | `01_transcript_valid_STU001.pdf` | `02_certificate_valid_STU002.png` | `03_certificate_edited_FAKE.pdf` |
-| ไฟล์ Portfolio | `08_portfolio_valid_STU001.pdf` | *(เว้นว่างได้)* | *(เว้นว่างได้)* |
+| PromptPay QR | `STU-2026-001_Jakkapol/06_promptpay_qr_STU001.png` | `STU-2026-002_Natthida/07_promptpay_qr_STU002.png` | *(ไม่ต้องแนบ)* |
+| ไฟล์ Transcript / Cert | `STU-2026-001_Jakkapol/01_transcript_valid_STU001.pdf` | `STU-2026-002_Natthida/02_certificate_valid_STU002.png` | `STU-2026-003_Fake_PDF/03_certificate_edited_FAKE.pdf` |
+| ไฟล์ Portfolio | `STU-2026-001_Jakkapol/08_portfolio_valid_STU001.pdf` | *(เว้นว่างได้)* | *(เว้นว่างได้)* |
 
 ---
 

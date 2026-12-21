@@ -3,6 +3,8 @@
 function renderMyApplication() {
   const box = $("myApplicationBox");
   if (!box) return;
+  const chgBtnTop = $("openPayoutChangeModalBtn");
+  if (chgBtnTop) chgBtnTop.style.display = "none";
   if (!state.account) {
     box.className = "empty-state";
     box.textContent = "เชื่อมต่อ MetaMask เพื่อตรวจสอบสถานะใบสมัครของคุณ";
@@ -50,12 +52,15 @@ function renderMyApplication() {
       <summary>ดูหลักฐานทางเทคนิคบน Blockchain (Hash)</summary>
       <pre>Document_Hash: ${escapeHtml(mine.documentHash)}
 Payout_Info_Hash: ${escapeHtml(mine.payoutInfoHash)}
+Profile_Hash: ${escapeHtml(mine.profileHash || "-")}
 AI_Reason_Hash: ${escapeHtml(mine.aiReasonHash)}
 Appeal_Hash: ${escapeHtml(mine.appealRequestHash)}
 Transfer_Slip_Hash: ${escapeHtml(mine.transferSlipHash)}
-Assigned_Donor: ${escapeHtml(mine.assignedDonor)}</pre>
+Assigned_Donor: ${escapeHtml(donorDisplayLabel(mine.assignedDonor))}</pre>
     </details>
   `;
+  const chgBtn = $("openPayoutChangeModalBtn");
+  if (chgBtn) chgBtn.style.display = mine ? "inline-flex" : "none";
   const profBtn = $("myProfileViewBtn");
   if (profBtn) profBtn.addEventListener("click", () => openProfileModal(mine, "student"));
   const slipBtn = $("mySlipViewBtn");
@@ -177,7 +182,160 @@ async function openSlipViewer(anonymizedId) {
   }
 }
 
+async function loadStudentSelfProfileForm() {
+  if (!state.account || !$("studentSelfProfileCard")) return;
+  const badge = $("stuProfileSyncBadge");
+  // Clear previous wallet's values first so accounts never bleed into each other!
+  ["profStuName", "profStuId", "profStuFaculty", "profStuMajor", "profStuEmail", "profStuPhone", "profStuGithub",
+   "stuFullName", "stuStudentId", "stuFaculty", "stuMajor", "stuEmail", "stuPhone", "stuGithub",
+   "stuAccountNo", "stuAccountName", "stuPromptPay"].forEach((id) => {
+    if ($(id)) $(id).value = "";
+  });
+  if ($("stuProfileStatusBox")) $("stuProfileStatusBox").innerHTML = "";
+  try {
+    const res = await fetch(`${getConfig().aiServiceUrl}/api/students/${encodeURIComponent(state.account)}`);
+    if (!res.ok) {
+      state.offchainStudent = null;
+      if (badge) { badge.className = "badge badge-neutral"; badge.textContent = "ยังไม่มีโปรไฟล์ใน DB"; }
+      return;
+    }
+    const d = await res.json();
+    state.offchainStudent = d;
+    const p = d.profile || {};
+    if ($("profStuName")) $("profStuName").value = p.full_name || d.display_name || "";
+    if ($("profStuId")) $("profStuId").value = p.student_id || "";
+    if ($("profStuFaculty")) $("profStuFaculty").value = p.faculty || "";
+    if ($("profStuMajor")) $("profStuMajor").value = p.major || "";
+    if ($("profStuEmail")) $("profStuEmail").value = p.email || "";
+    if ($("profStuPhone")) $("profStuPhone").value = p.phone || "";
+    if ($("profStuGithub")) $("profStuGithub").value = p.github_url || "";
+    if ($("profStuConsent")) $("profStuConsent").checked = Boolean(d.talent_pool_consent);
+    // Also pre-fill application form if empty
+    if (d.anonymized_id && $("stuAnonId")) $("stuAnonId").value = d.anonymized_id;
+    if (p.full_name && $("stuFullName")) $("stuFullName").value = p.full_name;
+    if (p.student_id && $("stuStudentId")) $("stuStudentId").value = p.student_id;
+    if (p.faculty && $("stuFaculty")) $("stuFaculty").value = p.faculty;
+    if (p.major && $("stuMajor")) $("stuMajor").value = p.major;
+    if (p.email && $("stuEmail")) $("stuEmail").value = p.email;
+    if (p.phone && $("stuPhone")) $("stuPhone").value = p.phone;
+    if (p.github_url && $("stuGithub")) $("stuGithub").value = p.github_url;
+    if ($("stuConsent")) $("stuConsent").checked = Boolean(d.talent_pool_consent);
+    // Pre-fill saved payout info if already submitted so student knows it's saved
+    if (d.anonymized_id) {
+      try {
+        const payRes = await fetch(`${getConfig().aiServiceUrl}/api/payout/${encodeURIComponent(d.anonymized_id)}`);
+        if (payRes.ok) {
+          const pay = await payRes.json();
+          if ($("stuBankName") && pay.bank_name) $("stuBankName").value = pay.bank_name;
+          if ($("stuAccountNo")) $("stuAccountNo").value = pay.account_no || "";
+          if ($("stuAccountName")) $("stuAccountName").value = pay.account_name || "";
+          if ($("stuPromptPay")) $("stuPromptPay").value = pay.promptpay_id || "";
+        }
+      } catch {
+        // optional
+      }
+    }
+    if (badge) {
+      const mine = state.applicants.find((a) => a.applicant.toLowerCase() === state.account.toLowerCase());
+      const synced = mine && mine.profileHash && d.profile_hash && mine.profileHash.toLowerCase() === d.profile_hash.toLowerCase();
+      badge.className = synced ? "badge badge-verified" : "badge badge-pending";
+      badge.textContent = synced ? "✅ Sync ตรงกับ Chain" : mine ? "⏳ รอ Sync Hash ขึ้น Chain" : "💾 บันทึกใน DB แล้ว";
+    }
+  } catch {
+    if (badge) { badge.className = "badge badge-neutral"; badge.textContent = "ออฟไลน์"; }
+  }
+}
+
 function bindStudentEvents() {
+  if ($("saveStudentProfileBtn")) {
+    $("saveStudentProfileBtn").addEventListener("click", async () => {
+      if (!state.account) return toast("กรุณาเชื่อมต่อ MetaMask ก่อน", "warning");
+      const statusBox = $("stuProfileStatusBox");
+      const payload = {
+        wallet: state.account,
+        anonymized_id: $("stuAnonId")?.value.trim() || state.offchainStudent?.anonymized_id || "",
+        full_name: $("profStuName").value.trim(),
+        student_id: $("profStuId").value.trim(),
+        faculty: $("profStuFaculty").value.trim(),
+        major: $("profStuMajor").value.trim(),
+        email: $("profStuEmail").value.trim(),
+        phone: $("profStuPhone").value.trim(),
+        github_url: $("profStuGithub").value.trim(),
+        talent_pool_consent: Boolean($("profStuConsent").checked),
+      };
+      if (!payload.full_name) return toast("กรุณากรอกชื่อ-นามสกุล", "warning");
+      try {
+        const res = await fetch(`${getConfig().aiServiceUrl}/api/students/update-profile`, {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(payload),
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Save profile failed");
+
+        const mine = state.applicants.find((a) => a.applicant.toLowerCase() === state.account.toLowerCase());
+        let onChainMsg = "บันทึกใน Encrypted DB แล้ว";
+        if (mine) {
+          const tx = await getContract(true).updateApplicantProfileHash(getConfig().scholarshipId, d.profile_hash);
+          await tx.wait();
+          onChainMsg = `บันทึกใน DB และ Sync profileHash ขึ้น EduGrantV4 สำเร็จ! (Tx: ${shortAddr(tx.hash)})`;
+        }
+        const ts = new Date().toLocaleTimeString("th-TH");
+        statusBox.innerHTML = `<div class="alert success">✅ ${escapeHtml(onChainMsg)} <span style="color:var(--muted);font-size:0.78rem;">(${ts})</span></div>`;
+        toast(`บันทึกโปรไฟล์แล้ว (${ts})`, "success");
+        await loadStudentSelfProfileForm();
+        if (mine) setTimeout(() => refreshAllOnChain(true), 1200);
+      } catch (err) {
+        const msg = err.reason || err.shortMessage || err.message;
+        statusBox.innerHTML = `<div class="alert danger">❌ อัปเดตไม่สำเร็จ: ${escapeHtml(msg)}</div>`;
+        toast(msg, "error");
+      }
+    });
+  }
+
+  if ($("openPayoutChangeModalBtn")) {
+    $("openPayoutChangeModalBtn").addEventListener("click", () => {
+      $("payoutChangeStatusBox").innerHTML = "";
+      $("chgReason").value = "";
+      openModal("payoutChangeModal");
+    });
+  }
+
+  if ($("submitPayoutChangeBtn")) {
+    $("submitPayoutChangeBtn").addEventListener("click", async () => {
+      const mine = state.applicants.find((a) => a.applicant.toLowerCase() === state.account.toLowerCase());
+      if (!mine) return toast("ยังไม่พบใบสมัครของคุณในทุนนี้", "warning");
+      const reason = $("chgReason").value.trim();
+      const accNo = $("chgAccountNo").value.trim();
+      const accName = $("chgAccountName").value.trim();
+      if (!accNo || !accName || !reason) return toast("กรุณากรอกเลขบัญชี ชื่อบัญชี และเหตุผล", "warning");
+      try {
+        const form = new FormData();
+        form.append("bank_name", $("chgBankName").value);
+        form.append("account_no", accNo);
+        form.append("account_name", accName);
+        form.append("promptpay_id", $("chgPromptPay").value.trim());
+        form.append("reason", reason);
+        const qr = $("chgQrFile").files[0];
+        if (qr) form.append("qr_file", qr);
+        const res = await fetch(`${getConfig().aiServiceUrl}/api/payout/${encodeURIComponent(mine.anonymizedId)}/request-change`, {
+          method: "POST",
+          body: form,
+        });
+        const d = await res.json();
+        if (!res.ok) throw new Error(d.detail || "Request failed");
+        const tx = await getContract(true).requestPayoutChange(getConfig().scholarshipId, d.new_payout_info_hash, reason);
+        await tx.wait();
+        $("payoutChangeStatusBox").innerHTML = `<div class="alert success">✅ ส่งคำขอเปลี่ยนบัญชีขึ้น Blockchain แล้ว — รอ University Admin อนุมัติ</div>`;
+        toast("ส่งคำขอเปลี่ยนบัญชีสำเร็จ รอ Admin อนุมัติ", "success");
+        setTimeout(() => { closeModal("payoutChangeModal"); refreshAllOnChain(true); }, 1200);
+      } catch (err) {
+        const msg = err.reason || err.shortMessage || err.message;
+        $("payoutChangeStatusBox").innerHTML = `<div class="alert danger">❌ ${escapeHtml(msg)}</div>`;
+        toast(msg, "error");
+      }
+    });
+  }
   $("runAiEvalBtn").addEventListener("click", async () => {
     const { aiServiceUrl } = getConfig();
     const transcriptFile = $("stuTranscriptFile").files[0];
@@ -250,12 +408,14 @@ Payout_Info_Hash: ${escapeHtml(data.payout_info_hash || "-")}</pre>
       const payoutHash =
         state.lastAiResult.payout_info_hash ||
         ethers.sha256(ethers.toUtf8Bytes($("stuAccountNo").value.trim() || $("stuAnonId").value.trim()));
+      const profileHash = state.lastAiResult.profile_hash || ethers.ZeroHash;
       toast("กรุณายืนยัน Transaction ใน MetaMask...", "info");
       const tx = await getContract(true).submitApplication(
         scholarshipId,
         $("stuAnonId").value.trim(),
         state.lastAiResult.document_hash,
-        payoutHash
+        payoutHash,
+        profileHash
       );
       await tx.wait();
       toast("ส่ง Document_Hash & Payout_Info_Hash ขึ้น Blockchain สำเร็จ!", "success");

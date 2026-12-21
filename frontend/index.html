@@ -4,44 +4,52 @@
   <meta charset="UTF-8" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
   <title>EduGrant DApp — ระบบทุนเรียนดีด้วย AI และ Blockchain</title>
-  <link rel="stylesheet" href="styles.css?v=11" />
+  <link rel="stylesheet" href="styles.css?v=22" />
   <script src="https://cdn.jsdelivr.net/npm/ethers@6.13.4/dist/ethers.umd.min.js"></script>
 </head>
 <body data-role="student">
-  <!-- Clean Top Navigation -->
-  <header class="topbar">
-    <div class="brand" id="goHomeBrand" title="กลับหน้าแรก">
-      <div class="brand-logo">EG</div>
-      <div>
-        <h1>EduGrant DApp</h1>
-        <p>ทุนเรียนดีและผลงานเด่น ด้วย AI + Blockchain</p>
+  <!-- Sticky Header + Always-Visible Primary Tabs -->
+  <div class="site-header">
+    <header class="topbar">
+      <div class="brand" id="goHomeBrand" title="กลับหน้าแรก">
+        <div class="brand-logo">EG</div>
+        <div>
+          <h1>EduGrant DApp</h1>
+          <p>ทุนเรียนดีและผลงานเด่น ด้วย AI + Blockchain</p>
+        </div>
       </div>
-    </div>
-    <div class="topbar-right">
-      <span id="networkBadge" class="pill-status warn">ยังไม่เชื่อมต่อเครือข่าย</span>
-      <span id="roleTopBadge" class="pill-status role-active">บทบาท: ยังไม่ระบุ</span>
-      <span id="accountBadge" class="pill-status">ยังไม่เชื่อมต่อ Wallet</span>
-      <button id="openSettingsBtn" class="icon-btn" title="ตั้งค่าระบบ">⚙️ ตั้งค่า</button>
-      <button id="connectWalletBtn">เชื่อมต่อ MetaMask</button>
-    </div>
-  </header>
+      <div class="topbar-right">
+        <span id="networkBadge" class="pill-status warn">ยังไม่เชื่อมต่อเครือข่าย</span>
+        <span id="roleTopBadge" class="pill-status role-active">บทบาท: ยังไม่ระบุ</span>
+        <span id="accountBadge" class="pill-status">ยังไม่เชื่อมต่อ Wallet</span>
+        <button id="openSettingsBtn" class="icon-btn" title="ตั้งค่าระบบ">⚙️ ตั้งค่า</button>
+        <button id="connectWalletBtn">เชื่อมต่อ MetaMask</button>
+      </div>
+    </header>
+
+    <nav id="primaryTabBar" class="primary-tab-bar" aria-label="เมนูหลัก">
+      <div class="primary-tab-inner">
+        <button class="nav-tab" data-go="home">🏠 หน้าแรก</button>
+        <button class="nav-tab" data-go="onboarding" id="navTabOnboarding" style="display:none;">✨ ลงทะเบียนสิทธิ์</button>
+        <button class="nav-tab" data-go="pending" id="navTabPending" style="display:none;">⏳ รออนุมัติ</button>
+        <button class="nav-tab" data-go="student">🎓 นักศึกษา</button>
+        <button class="nav-tab" data-go="university">🏛️ กรรมการ</button>
+        <button class="nav-tab" data-go="donor">💼 ผู้ให้ทุน</button>
+        <button class="nav-tab" data-go="audit">🔍 ตรวจสอบ &amp; Log</button>
+        <button class="nav-tab" data-go="chain">🧪 จำลอง Chain</button>
+        <span id="adminSwitcherTag" class="badge badge-winner nav-tab-tag" style="display:none;">Admin: ทุกสิทธิ์</span>
+      </div>
+    </nav>
+  </div>
 
   <main class="container">
-    <!-- Active View Banner (shown when inside a role view) -->
+    <!-- Active View Banner (context strip) -->
     <div id="roleBanner" class="role-banner" style="display: none;">
       <div>
         <strong id="roleBannerTitle">🎓 นักศึกษา</strong>
         <div id="roleBannerHint" class="role-hint">ส่งเอกสาร ตรวจผลจาก AI และยื่นอุทธรณ์</div>
       </div>
-      <div class="role-nav-pills">
-        <span id="adminSwitcherTag" class="badge badge-winner" style="display:none; align-self:center;">โหมด Admin: สลับมุมมองได้</span>
-        <button class="role-pill-btn" data-go="home">🏠 หน้าแรก</button>
-        <button class="role-pill-btn" data-go="student">🎓 นักศึกษา</button>
-        <button class="role-pill-btn" data-go="university">🏛️ กรรมการ</button>
-        <button class="role-pill-btn" data-go="donor">💼 ผู้ให้ทุน</button>
-        <button class="role-pill-btn" data-go="audit">🔍 สภานักศึกษา</button>
-        <button class="role-pill-btn" data-go="chain">⛓️ Assignment 1</button>
-      </div>
+      <div id="roleBannerAccess" class="role-access-pill"></div>
     </div>
 
     <!-- Global 7-Step Scholarship Progress Stepper -->
@@ -116,21 +124,24 @@
         <div class="role-card audit" data-go="audit">
           <div>
             <div class="role-card-icon">🔍</div>
-            <h3>สภานักศึกษา (ตรวจสอบ)</h3>
-            <p>มุมมองอ่านอย่างเดียว ตรวจสอบคะแนนทุกผู้สมัคร สถานะตรวจเอกสาร และประวัติการแก้ไขคะแนนย้อนหลัง</p>
+            <h3>ตรวจสอบ &amp; Log (สภานักศึกษา / สาธารณะ)</h3>
+            <p>ทุกคนเข้ามาตรวจสอบได้ ไฮไลต์สีเข้มเฉพาะรายการของตัวเอง และตรวจจับทันทีถ้ามีใครแอบแก้ข้อมูลใน DB เทียบกับ Hash บน Chain</p>
             <span id="tag-audit" class="role-card-tag readonly">👀 เปิดเผยโปร่งใส (Read-only)</span>
           </div>
-          <button class="btn-council">เข้าหน้า สภานักศึกษา →</button>
+          <button class="btn-council">เปิดหน้า ตรวจสอบ &amp; Log →</button>
         </div>
 
         <div class="role-card chain" data-go="chain">
           <div>
-            <div class="role-card-icon">⛓️</div>
-            <h3>Blockchain &amp; Consensus</h3>
-            <p>หน้าทดลองสำหรับ Assignment 1: ดูโครงสร้าง Block 5+ บล็อก, โหวต Consensus 3 ฝ่าย และทดสอบจับการแก้ไข</p>
-            <span class="role-card-tag authorized">🧪 Custom Chain (SHA-256)</span>
+            <div class="role-card-icon">🧪</div>
+            <h3>จำลองการทำงาน Blockchain (Assignment 1 Lab)</h3>
+            <p>
+              <strong>ไม่ใช่ขั้นตอนที่ 8!</strong> แต่เป็นสนามทดลองเบื้องหลังของกระบวนการ 7 ขั้นตอน
+              (แยกจาก Ethereum Hoodi) เพื่อสาธิต SHA-256, Consensus 3 ฝ่าย และการจับแอบแก้ไข Block โดยไม่เสีย Gas
+            </p>
+            <span class="role-card-tag authorized">🧪 Sandbox แยกจาก Hoodi (Custom Python Chain)</span>
           </div>
-          <button class="btn-chain">เข้าหน้า Assignment 1 →</button>
+          <button class="btn-chain">เปิดหน้าจำลอง Chain →</button>
         </div>
       </div>
 
@@ -148,49 +159,88 @@
       </div>
     </section>
 
-    <!-- VIEW 0B: ONBOARDING (AUTO-SHOWN FOR BRAND-NEW WALLETS) -->
+    <!-- VIEW 0B: ONBOARDING (MODERN SINGLE-CARD ROLE PICKER) -->
     <section id="view-onboarding" class="view-panel">
-      <div class="hero">
-        <h2>✨ ยินดีต้อนรับสู่ EduGrant — ลงทะเบียนกระเป๋าใหม่</h2>
-        <p>
-          กระเป๋า <code id="onboardWalletDisplay" style="color:#fde68a;">0x...</code> ยังไม่เคยลงทะเบียนในระบบ
-          กรุณาเลือกบทบาทของคุณด้านล่าง — ครั้งต่อไปที่เชื่อมต่อกระเป๋านี้ ระบบจะพาเข้าสู่หน้าทำงานของคุณโดยอัตโนมัติ
-        </p>
-      </div>
-
-      <div class="onboard-grid">
-        <div class="card onboard-card student">
-          <h3>🎓 สมัครเป็นนักศึกษา (ผู้ขอรับทุน)</h3>
-          <p class="card-subtitle">เปิดให้สมัครได้ทันที ไม่ต้องรออนุมัติ</p>
-          <div style="display:flex; flex-direction:column; gap:10px;">
-            <div><label>ชื่อ-นามสกุลจริง (🔒 Off-chain)</label><input id="obStuName" placeholder="เช่น น.ส.ณัฐธิดา เดโม่" /></div>
-            <div><label>Anonymized ID (เว้นว่างให้ระบบสร้างได้)</label><input id="obStuAnonId" placeholder="เช่น STU-2026-002" /></div>
-          </div>
-          <div class="row-actions"><button id="onboardStudentBtn" class="btn-student" style="width:100%;">สมัครและเข้าสู่มุมมองนักศึกษา →</button></div>
+      <div class="onboard-shell card">
+        <div class="onboard-head">
+          <div class="onboard-badge">✨ กระเป๋าใหม่ — เลือกบทบาทเพื่อเริ่มใช้งาน</div>
+          <h2>ลงทะเบียนเข้าใช้งาน EduGrant</h2>
+          <p class="card-subtitle" style="margin-bottom:0;">
+            กระเป๋า <code id="onboardWalletDisplay" class="onboard-wallet-chip">0x...</code>
+            ยังไม่เคยลงทะเบียน — เลือกบทบาทด้านล่างครั้งเดียว ครั้งถัดไประบบจะพาเข้าหน้างานของคุณอัตโนมัติ
+          </p>
         </div>
 
-        <div class="card onboard-card donor">
-          <h3>💼 ลงทะเบียนองค์กรผู้ให้ทุน (KYB)</h3>
-          <p class="card-subtitle">รอ Admin ตรวจสอบและอนุมัติก่อนเข้า Talent Pool</p>
-          <div style="display:flex; flex-direction:column; gap:10px;">
-            <div><label>ชื่อบริษัท / มูลนิธิ</label><input id="obDonorOrg" placeholder="เช่น TechFuture Foundation" /></div>
+        <div class="onboard-tabs" role="tablist" aria-label="เลือกบทบาทลงทะเบียน">
+          <button type="button" class="onboard-tab active" data-ob-role="student" role="tab" aria-selected="true">
+            <span class="onboard-tab-icon">🎓</span>
+            <strong>นักศึกษา</strong>
+            <span class="onboard-tab-meta">เปิดใช้งานทันที</span>
+          </button>
+          <button type="button" class="onboard-tab" data-ob-role="donor" role="tab" aria-selected="false">
+            <span class="onboard-tab-icon">💼</span>
+            <strong>ผู้ให้ทุน (KYB)</strong>
+            <span class="onboard-tab-meta">รอ Admin อนุมัติ</span>
+          </button>
+          <button type="button" class="onboard-tab" data-ob-role="university" role="tab" aria-selected="false">
+            <span class="onboard-tab-icon">🏛️</span>
+            <strong>กรรมการ</strong>
+            <span class="onboard-tab-meta">รอ Admin อนุมัติ</span>
+          </button>
+        </div>
+
+        <div class="onboard-pane active" id="ob-pane-student">
+          <div class="onboard-pane-desc">
+            สำหรับผู้ขอรับทุนการศึกษา — ข้อมูลส่วนบุคคลถูกเข้ารหัส <strong>Off-chain (Fernet AES)</strong> และไม่เปิดเผยตัวตนบน Blockchain
+          </div>
+          <div class="grid-2" style="gap:14px;">
+            <div><label>ชื่อ-นามสกุลจริง (🔒 Off-chain)</label><input id="obStuName" placeholder="เช่น นายจักรพล แสนสี" /></div>
+            <div><label>Anonymized ID (เว้นว่างให้ระบบสร้างได้)</label><input id="obStuAnonId" placeholder="เช่น STU-2026-001" /></div>
+          </div>
+          <div class="row-actions" style="margin-top:18px;">
+            <button id="onboardStudentBtn" class="btn-student" style="width:100%; padding:12px 16px;">สมัครเป็นนักศึกษาและเข้าสู่ระบบ →</button>
+          </div>
+        </div>
+
+        <div class="onboard-pane" id="ob-pane-donor">
+          <div class="onboard-pane-desc">
+            สำหรับบริษัท / มูลนิธิผู้ให้ทุน — หลังส่งคำขอจะรอ Admin ตรวจสอบ KYB เพื่อเปิดสิทธิ์ <strong>Pledge</strong> และดู Talent Pool
+          </div>
+          <div class="grid-2" style="gap:14px;">
+            <div style="grid-column: 1 / -1;"><label>ชื่อบริษัท / มูลนิธิ</label><input id="obDonorOrg" placeholder="เช่น TechFuture Foundation Co., Ltd." /></div>
             <div><label>เลขประจำตัวผู้เสียภาษี (Tax ID 🔒)</label><input id="obDonorTax" placeholder="0105560012345" /></div>
-            <div><label>ประเภทธุรกิจ</label><input id="obDonorBiz" placeholder="Technology / AI" /></div>
-            <div><label>อีเมลผู้ติดต่อ / HR (🔒)</label><input id="obDonorEmail" placeholder="hr@company.co.th" /></div>
-            <div><label>เว็บไซต์</label><input id="obDonorWeb" placeholder="https://company.co.th" /></div>
+            <div><label>ประเภทธุรกิจ</label>
+              <select id="obDonorBiz">
+                <option value="Technology / AI" selected>Technology / AI</option>
+                <option value="Foundation / Education">Foundation / Education</option>
+                <option value="Cloud & Software">Cloud &amp; Software</option>
+                <option value="Finance / Banking">Finance / Banking</option>
+                <option value="Manufacturing / Energy">Manufacturing / Energy</option>
+                <option value="Healthcare / Biotech">Healthcare / Biotech</option>
+                <option value="Retail / E-Commerce">Retail / E-Commerce</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
+            </div>
+            <div><label>อีเมลผู้ติดต่อ / HR (🔒)</label><input id="obDonorEmail" placeholder="hr@techfuture.co.th" /></div>
+            <div><label>เว็บไซต์ (ไม่บังคับ)</label><input id="obDonorWeb" placeholder="https://company.co.th" /></div>
           </div>
-          <div class="row-actions"><button id="onboardDonorBtn" class="btn-donor" style="width:100%;">ส่งคำขอลงทะเบียนผู้ให้ทุน →</button></div>
+          <div class="row-actions" style="margin-top:18px;">
+            <button id="onboardDonorBtn" class="btn-donor" style="width:100%; padding:12px 16px;">ส่งคำขอลงทะเบียนผู้ให้ทุน →</button>
+          </div>
         </div>
 
-        <div class="card onboard-card university">
-          <h3>🏛️ ยื่นคำขอสิทธิ์กรรมการ</h3>
-          <p class="card-subtitle">เฉพาะอาจารย์ / บุคลากร (รอ Admin อนุมัติ)</p>
-          <div style="display:flex; flex-direction:column; gap:10px;">
-            <div><label>ชื่อ-นามสกุล (พร้อมตำแหน่ง)</label><input id="obCommName" placeholder="เช่น ผศ.ดร.สมชาย ใจดี" /></div>
-            <div><label>คณะ / หน่วยงาน</label><input id="obCommDept" placeholder="วิศวกรรมคอมพิวเตอร์" /></div>
+        <div class="onboard-pane" id="ob-pane-university">
+          <div class="onboard-pane-desc">
+            สำหรับอาจารย์ / บุคลากรคณะกรรมการคัดเลือก — หลัง Admin อนุมัติจะร่วมตรวจเอกสารและโหวตอุทธรณ์ตาม <strong>Committee Quorum</strong> ได้
+          </div>
+          <div class="grid-2" style="gap:14px;">
+            <div style="grid-column: 1 / -1;"><label>ชื่อ-นามสกุล (พร้อมตำแหน่ง)</label><input id="obCommName" placeholder="เช่น ผศ.ดร.สมชาย ใจดี" /></div>
+            <div><label>คณะ / หน่วยงาน</label><input id="obCommDept" list="facultyOptions" placeholder="เลือกหรือพิมพ์คณะ / หน่วยงาน" /></div>
             <div><label>อีเมลมหาวิทยาลัย</label><input id="obCommEmail" placeholder="name@sut.ac.th" /></div>
           </div>
-          <div class="row-actions"><button id="onboardCommitteeBtn" class="btn-university" style="width:100%;">ส่งคำขอสิทธิ์กรรมการ →</button></div>
+          <div class="row-actions" style="margin-top:18px;">
+            <button id="onboardCommitteeBtn" class="btn-university" style="width:100%; padding:12px 16px;">ส่งคำขอสิทธิ์กรรมการ →</button>
+          </div>
         </div>
       </div>
     </section>
@@ -218,6 +268,36 @@
         <div id="myApplicationBox" class="empty-state">เชื่อมต่อ MetaMask เพื่อตรวจสอบสถานะใบสมัครของคุณ</div>
       </div>
 
+      <div class="card" id="studentSelfProfileCard">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;">✏️ แก้ไขข้อมูลส่วนตัว &amp; PDPA Consent ของฉัน</h2>
+            <p class="card-subtitle" style="margin:0;">แก้ไขได้ตลอดโดยไม่กระทบ <code>Document_Hash</code> หรือคะแนน AI — สามารถ Sync เฉพาะ <code>profileHash</code> ขึ้น EduGrantV4 ได้</p>
+          </div>
+          <span id="stuProfileSyncBadge" class="badge badge-neutral">ยังไม่โหลดข้อมูล</span>
+        </div>
+        <div class="grid-3">
+          <div><label>ชื่อ-นามสกุลจริง (🔒)</label><input id="profStuName" placeholder="เช่น นายสมชาย ใจดี" /></div>
+          <div><label>รหัสนักศึกษา (🔒)</label><input id="profStuId" placeholder="เช่น B6706845" /></div>
+          <div><label>คณะ / สำนักวิชา</label><input id="profStuFaculty" list="facultyOptions" placeholder="วิศวกรรมศาสตร์" /></div>
+          <div><label>สาขาวิชา</label><input id="profStuMajor" placeholder="วิศวกรรมคอมพิวเตอร์" /></div>
+          <div><label>อีเมลติดต่อ (🔒)</label><input id="profStuEmail" type="email" placeholder="student@sut.ac.th" /></div>
+          <div><label>เบอร์โทรศัพท์ (🔒)</label><input id="profStuPhone" placeholder="08x-xxx-xxxx" /></div>
+          <div style="grid-column: 1 / -1;"><label>ลิงก์ผลงาน (GitHub / Portfolio)</label><input id="profStuGithub" placeholder="https://github.com/student/portfolio" /></div>
+        </div>
+        <div class="alert info" style="margin-top:10px;">
+          <label style="display:flex; align-items:center; gap:8px; margin:0; cursor:pointer; font-weight:600; color:#1e3a8a;">
+            <input id="profStuConsent" type="checkbox" checked style="width:auto;" />
+            ยินยอมเปิดเผยตัวตนให้บริษัทผู้ให้ทุนติดต่อ (Talent Pool — เปลี่ยนใจได้ตลอด)
+          </label>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="saveStudentProfileBtn" class="btn-student btn-sm">💾 บันทึกโปรไฟล์ (และ Sync Hash ถ้าสมัครแล้ว)</button>
+          <button type="button" id="openPayoutChangeModalBtn" class="btn-warning btn-sm" style="display:none;">💳 ขอเปลี่ยนบัญชีรับเงิน (Payout Change)</button>
+        </div>
+        <div id="stuProfileStatusBox"></div>
+      </div>
+
       <div class="card">
         <h2>ขั้นตอนที่ 2–4: กรอกข้อมูลสมัครทุน แนบเอกสาร และให้ AI ตรวจสอบ</h2>
         <p class="card-subtitle">
@@ -231,27 +311,27 @@
           <div class="grid-3">
             <div>
               <label>ชื่อ-นามสกุลจริง</label>
-              <input id="stuFullName" placeholder="เช่น นายสมชาย ใจดี" value="นายจักรพล แสนสี" />
+              <input id="stuFullName" placeholder="เช่น นายสมชาย ใจดี" />
             </div>
             <div>
               <label>รหัสนักศึกษา</label>
-              <input id="stuStudentId" placeholder="เช่น B6706845" value="B6706845" />
+              <input id="stuStudentId" placeholder="เช่น B6706845" />
             </div>
             <div>
               <label>คณะ / สำนักวิชา</label>
-              <input id="stuFaculty" placeholder="เช่น วิศวกรรมศาสตร์" value="วิศวกรรมศาสตร์" />
+              <input id="stuFaculty" list="facultyOptions" placeholder="เลือกหรือพิมพ์คณะ / สำนักวิชา" />
             </div>
             <div>
               <label>สาขาวิชา</label>
-              <input id="stuMajor" placeholder="เช่น วิศวกรรมคอมพิวเตอร์" value="วิศวกรรมคอมพิวเตอร์" />
+              <input id="stuMajor" placeholder="เช่น วิศวกรรมคอมพิวเตอร์" />
             </div>
             <div>
               <label>อีเมลติดต่อ</label>
-              <input id="stuEmail" type="email" placeholder="student@sut.ac.th" value="b6706845@g.sut.ac.th" />
+              <input id="stuEmail" type="email" placeholder="student@sut.ac.th" />
             </div>
             <div>
               <label>เบอร์โทรศัพท์</label>
-              <input id="stuPhone" placeholder="08x-xxx-xxxx" value="081-234-5678" />
+              <input id="stuPhone" placeholder="08x-xxx-xxxx" />
             </div>
           </div>
         </div>
@@ -296,19 +376,31 @@
           <div class="grid-2">
             <div>
               <label>ธนาคาร</label>
-              <input id="stuBankName" placeholder="เช่น กสิกรไทย (KBANK)" value="กสิกรไทย (KBANK)" />
+              <select id="stuBankName">
+                <option value="กสิกรไทย (KBANK)" selected>กสิกรไทย (KBANK)</option>
+                <option value="ไทยพาณิชย์ (SCB)">ไทยพาณิชย์ (SCB)</option>
+                <option value="กรุงเทพ (BBL)">กรุงเทพ (BBL)</option>
+                <option value="กรุงไทย (KTB)">กรุงไทย (KTB)</option>
+                <option value="กรุงศรีอยุธยา (BAY)">กรุงศรีอยุธยา (BAY)</option>
+                <option value="ทีทีบี (TTB)">ทีทีบี (TTB)</option>
+                <option value="ออมสิน (GSB)">ออมสิน (GSB)</option>
+                <option value="ธ.ก.ส. (BAAC)">ธ.ก.ส. (BAAC)</option>
+                <option value="ยูโอบี (UOB)">ยูโอบี (UOB)</option>
+                <option value="เกียรตินาคินภัทร (KKP)">เกียรตินาคินภัทร (KKP)</option>
+                <option value="อื่นๆ">อื่นๆ</option>
+              </select>
             </div>
             <div>
               <label>เลขที่บัญชีธนาคาร</label>
-              <input id="stuAccountNo" placeholder="เช่น 123-4-56789-0" value="123-4-56789-0" />
+              <input id="stuAccountNo" placeholder="เช่น 123-4-56789-0" />
             </div>
             <div>
               <label>ชื่อบัญชี (ต้องตรงกับชื่อนักศึกษา)</label>
-              <input id="stuAccountName" placeholder="นายจักรพล แสนสี" value="นายจักรพล แสนสี" />
+              <input id="stuAccountName" placeholder="ชื่อ-นามสกุลตามหน้าสมุดบัญชี" />
             </div>
             <div>
               <label>เบอร์ / เลข PromptPay (ถ้ามี)</label>
-              <input id="stuPromptPay" placeholder="081-234-5678" value="081-234-5678" />
+              <input id="stuPromptPay" placeholder="08x-xxx-xxxx" />
             </div>
           </div>
           <div style="margin-top:12px;">
@@ -353,7 +445,7 @@
       <div class="card">
         <h2>ขั้นตอนที่ 6: ยื่นอุทธรณ์คะแนน (Transparent Appeal)</h2>
         <p class="card-subtitle">คำร้องจะถูกบันทึก Hash และเวลาลง Blockchain ทันที เพื่อป้องกันการปัดตกคำร้องเงียบๆ</p>
-        <div class="grid-2">
+        <div class="grid-2" style="align-items:start;">
           <div>
             <label>หมวดที่ต้องการโต้แย้ง</label>
             <select id="appealCategory">
@@ -361,10 +453,13 @@
               <option value="fraud_false_positive">เอกสารจริงแต่ถูก Flagged ผิดพลาด</option>
               <option value="other">อื่นๆ</option>
             </select>
+            <div class="field-hint" style="margin-top:6px;">
+              คำร้องจะถูกแปลงเป็น SHA-256 Hash และบันทึกเวลาลง Blockchain เพื่อป้องกันการปัดตกเงียบๆ
+            </div>
           </div>
           <div>
             <label>คำชี้แจงเพิ่มเติม</label>
-            <textarea id="appealExplanation" placeholder="ระบุรายละเอียดและหลักฐานที่ต้องการให้กรรมการตรวจสอบซ้ำ..."></textarea>
+            <textarea id="appealExplanation" style="min-height:92px;" placeholder="ระบุรายละเอียดและหลักฐานที่ต้องการให้กรรมการตรวจสอบซ้ำ..."></textarea>
           </div>
         </div>
         <div class="row-actions">
@@ -384,7 +479,7 @@
         <div class="grid-3">
           <div>
             <label>รหัสมหาวิทยาลัย</label>
-            <input id="uniCode" value="SUT" />
+            <input id="uniCode" list="uniCodeOptions" value="SUT" />
           </div>
           <div>
             <label>ชื่อทุนการศึกษา</label>
@@ -418,12 +513,60 @@
             <label>เปิดรับอุทธรณ์ (วัน)</label>
             <input id="appealDays" type="number" value="3" min="1" />
           </div>
+          <div style="grid-column: 1 / -1;">
+            <label>รูปแบบผู้ให้ทุน (Funding Mode)</label>
+            <select id="fundingModeSelect">
+              <option value="open">🟢 เปิดให้ผู้ให้ทุนมาเลือก/จองแข่งกันเอง (Open Pledge)</option>
+              <option value="closed">🔒 ปิดเฉพาะผู้ให้ทุนที่ Admin ระบุ (ระบุตอนนี้หรือค่อยเลือกทีหลังก็ได้)</option>
+              <option value="hybrid">🔀 ผสม: ระบุบางส่วนตอนนี้ + เปิดให้คนอื่นจองที่นั่งที่เหลือ (Hybrid)</option>
+            </select>
+          </div>
         </div>
+
+        <div id="designatedDonorsBox" class="form-section" style="margin-top:14px;">
+          <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+            <h3 style="margin:0;">💼 ระบุผู้ให้ทุนเริ่มต้น (ไม่บังคับ — 0, 1 หรือหลายคน)</h3>
+            <button type="button" id="addDesignatedDonorRowBtn" class="btn-secondary btn-sm">+ เพิ่มผู้ให้ทุน</button>
+          </div>
+          <p class="card-subtitle" style="margin:0 0 8px;">
+            เว้นว่างไว้เพื่อสร้างทุนก่อนแล้วค่อยมอบหมาย/เปิดรับจองทีหลัง หรือระบุ Address + จำนวนที่นั่ง (Slots) เพื่อผูกสิทธิ์ทันทีตอนสร้างทุน
+          </p>
+          <div id="designatedDonorsRows" style="display:flex; flex-direction:column; gap:8px;"></div>
+        </div>
+
         <div class="row-actions">
           <button id="createScholarshipBtn" class="btn-university">สร้างทุนและล็อกเกณฑ์บน Blockchain</button>
           <span id="weightSumBadge" class="badge badge-verified">รวมน้ำหนัก: 100%</span>
         </div>
         <div id="uniCreateStatus"></div>
+      </div>
+
+      <div class="card">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
+          <div>
+            <h2 style="margin:0;">🤝 จัดการผู้ให้ทุนของกองทุนที่เลือก (หลังสร้างทุน)</h2>
+            <p class="card-subtitle" id="adminFundingMeta" style="margin:0;">เลือกทุนด้านบนเพื่อเพิ่ม/ถอดผู้ให้ทุน หรือสลับโหมด Open Pledge ได้ตลอดก่อน Finalize</p>
+          </div>
+          <button type="button" id="toggleOpenPledgeBtn" class="btn-secondary btn-sm" disabled>สลับโหมด Open Pledge</button>
+        </div>
+        <div id="adminAssignedDonorsList" class="empty-state" style="padding:12px; margin-bottom:12px;">เชื่อมต่อ MetaMask และเลือกทุนเพื่อดูรายชื่อผู้ให้ทุน</div>
+        <div class="grid-3" style="align-items:end;">
+          <div style="grid-column: span 2;">
+            <label>เพิ่ม/มอบหมายผู้ให้ทุน (เลือกจากองค์กรที่ลงทะเบียน หรือพิมพ์ Address เอง)</label>
+            <select id="assignDonorSelect">
+              <option value="">-- เลือกองค์กรผู้ให้ทุน --</option>
+              <option value="__custom__">✏️ พิมพ์ Wallet Address เอง...</option>
+            </select>
+            <input id="assignDonorAddrInput" placeholder="0x... (ระบบ Auto-Approve Donor ให้ถ้ายังไม่เคยลงทะเบียน)" style="display:none; margin-top:6px;" />
+          </div>
+          <div>
+            <label>จำนวนที่นั่ง (Slots)</label>
+            <input id="assignDonorSlotsInput" type="number" min="1" value="1" />
+          </div>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="assignDonorBtn" class="btn-donor btn-sm">➕ มอบหมายผู้ให้ทุนเข้าทุนนี้</button>
+        </div>
       </div>
 
       <div class="card">
@@ -440,6 +583,26 @@
         <div id="uniQueueWrap" class="empty-state">กดเชื่อมต่อ MetaMask เพื่อโหลดคิวผู้สมัคร</div>
       </div>
 
+      <div class="card" id="committeeSelfProfileCard">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <div>
+            <h2 style="margin:0;">✏️ โปรไฟล์กรรมการของฉัน (แก้ไขได้โดยไม่เสียสิทธิ์)</h2>
+            <p class="card-subtitle" style="margin:0;">อัปเดตชื่อ-ตำแหน่ง คณะ และอีเมล พร้อม Sync ขึ้น <code>EduGrantV4.updateCommitteeProfile()</code> โดยไม่รีเซ็ตสถานะ Approved</p>
+          </div>
+          <span id="commProfileStatusBadge" class="badge badge-neutral">ยังไม่โหลด</span>
+        </div>
+        <div id="commProfileMissingAlert" class="alert warning" style="display:none; margin-top:0; margin-bottom:10px;"></div>
+        <div class="grid-3">
+          <div><label>ชื่อ-นามสกุล (พร้อมตำแหน่ง)</label><input id="profCommName" placeholder="เช่น ผศ.ดร.สมชาย ใจดี" /></div>
+          <div><label>คณะ / หน่วยงาน</label><input id="profCommDept" list="facultyOptions" placeholder="วิศวกรรมคอมพิวเตอร์" /></div>
+          <div><label>อีเมลมหาวิทยาลัย (🔒)</label><input id="profCommEmail" type="email" placeholder="name@sut.ac.th" /></div>
+        </div>
+        <div class="row-actions">
+          <button type="button" id="saveCommitteeProfileBtn" class="btn-university btn-sm">💾 บันทึกโปรไฟล์กรรมการ &amp; Sync บน Chain</button>
+        </div>
+        <div id="commProfileStatusBox"></div>
+      </div>
+
       <div class="card">
         <h2>👥 อนุมัติองค์กรผู้ให้ทุน (KYB), กรรมการ &amp; ตั้งค่า Quorum</h2>
         <p class="card-subtitle">ควบคุมสิทธิ์ผู้ที่จะเข้าถึง Talent Pool และจำนวนเสียงกรรมการขั้นต่ำในการแก้คะแนนอุทธรณ์</p>
@@ -453,7 +616,7 @@
               <option value="3">3 เสียง (เอกฉันท์ 3-of-3)</option>
             </select>
           </div>
-          <div style="display:flex; align-items:flex-end;">
+          <div style="display:flex; align-items:flex-end; align-self:end;">
             <button id="saveQuorumBtn" class="btn-university">บันทึกค่า Quorum ลง Chain</button>
           </div>
         </div>
@@ -467,6 +630,10 @@
             <div id="committeeApprovalList" class="empty-state" style="padding:14px;">ยังไม่มีคำขอเป็นกรรมการ</div>
           </div>
         </div>
+        <div style="margin-top:16px;">
+          <h3>💳 คำขอเปลี่ยนบัญชีรับเงินของนักศึกษา (Pending Payout Changes)</h3>
+          <div id="adminPayoutRequestsList" class="empty-state" style="padding:12px;">ยังไม่มีคำขอเปลี่ยนบัญชีรับเงิน</div>
+        </div>
       </div>
     </section>
 
@@ -475,18 +642,37 @@
       <div id="donorAccessWarning" class="alert warning" style="display:none; margin-bottom:14px;"></div>
 
       <div id="donorKybCard" class="card">
-        <h2>🏢 ลงทะเบียนองค์กรผู้ให้ทุน (KYB Onboarding)</h2>
-        <p class="card-subtitle">กรอกข้อมูลองค์กรและรอ Admin อนุมัติก่อนเข้าร่วมสนับสนุนทุนและเข้าถึง Talent Pool</p>
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:8px;">
+          <div>
+            <h2 id="donorKybCardTitle" style="margin:0;">🏢 ลงทะเบียนองค์กรผู้ให้ทุน (KYB Onboarding)</h2>
+            <p class="card-subtitle" id="donorKybCardSubtitle" style="margin:0;">กรอกข้อมูลองค์กรและรอ Admin อนุมัติก่อนเข้าร่วมสนับสนุนทุนและเข้าถึง Talent Pool</p>
+          </div>
+          <span id="donorProfileStatusBadge" class="badge badge-neutral">ยังไม่ลงทะเบียน</span>
+        </div>
+        <div id="donorProfileMissingAlert" class="alert warning" style="display:none; margin-top:0; margin-bottom:10px;"></div>
         <div class="grid-3">
-          <div class="col-span-2"><label>ชื่อบริษัท / มูลนิธิ</label><input id="regDonorOrg" value="TechFuture Foundation Co., Ltd." /></div>
-          <div><label>เลขประจำตัวผู้เสียภาษี (Tax ID 🔒)</label><input id="regDonorTax" value="0105560012345" /></div>
-          <div><label>ประเภทธุรกิจ</label><input id="regDonorBiz" value="Technology / AI" /></div>
-          <div><label>อีเมลผู้ติดต่อ / HR (🔒)</label><input id="regDonorEmail" value="hr@techfuture.co.th" /></div>
-          <div><label>เว็บไซต์</label><input id="regDonorWeb" value="https://techfuture.co.th" /></div>
+          <div class="col-span-2"><label>ชื่อบริษัท / มูลนิธิ</label><input id="regDonorOrg" placeholder="เช่น TechFuture Foundation Co., Ltd." /></div>
+          <div><label>เลขประจำตัวผู้เสียภาษี (Tax ID 🔒)</label><input id="regDonorTax" placeholder="0105560012345" /></div>
+          <div><label>ประเภทธุรกิจ</label>
+            <select id="regDonorBiz">
+              <option value="Technology / AI" selected>Technology / AI</option>
+              <option value="Foundation / Education">Foundation / Education</option>
+              <option value="Cloud & Software">Cloud &amp; Software</option>
+              <option value="Finance / Banking">Finance / Banking</option>
+              <option value="Manufacturing / Energy">Manufacturing / Energy</option>
+              <option value="Healthcare / Biotech">Healthcare / Biotech</option>
+              <option value="Retail / E-Commerce">Retail / E-Commerce</option>
+              <option value="อื่นๆ">อื่นๆ</option>
+            </select>
+          </div>
+          <div><label>อีเมลผู้ติดต่อ / HR (🔒)</label><input id="regDonorEmail" placeholder="hr@company.co.th" /></div>
+          <div><label>เว็บไซต์</label><input id="regDonorWeb" placeholder="https://company.co.th" /></div>
         </div>
         <div class="row-actions">
           <button id="registerDonorBtn" class="btn-donor">ส่งคำขอลงทะเบียนผู้ให้ทุน</button>
+          <button id="updateDonorProfileBtn" class="btn-donor" style="display:none;">💾 บันทึกแก้ไขข้อมูลองค์กร &amp; Sync บน Chain (ไม่เสียสิทธิ์ Approved)</button>
         </div>
+        <div id="donorProfileStatusBox"></div>
       </div>
 
       <div class="card">
@@ -497,7 +683,7 @@
             <label>จำนวนที่นั่งทุนที่ต้องการสนับสนุน (Slots)</label>
             <input id="pledgeSlotInput" type="number" min="1" value="1" />
           </div>
-          <div style="display:flex; align-items:flex-end;">
+          <div style="display:flex; align-items:flex-end; align-self:end;">
             <button id="pledgeBtn" class="btn-donor">🤝 ยืนยันร่วมสนับสนุนทุน (Pledge)</button>
           </div>
         </div>
@@ -530,18 +716,55 @@
       <div class="card">
         <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:10px;">
           <div>
-            <h2 style="margin:0;">🔍 กระดานตรวจสอบความโปร่งใส (สภานักศึกษา &amp; สาธารณะ)</h2>
-            <p class="card-subtitle" style="margin:0;">โหมดอ่านอย่างเดียว ดึงข้อมูลจริงจาก Smart Contract บน Ethereum Hoodi</p>
+            <h2 style="margin:0;">🔍 ตรวจสอบ &amp; Log ความโปร่งใส (สภานักศึกษา &amp; สาธารณะ)</h2>
+            <p class="card-subtitle" style="margin:0;">
+              ทุกคนเข้าดูได้ (ไม่แสดงชื่อจริง/ไฟล์เอกสารตาม PDPA) · รายการที่เกี่ยวกับกระเป๋าของคุณจะถูก<strong>ไฮไลต์สีเข้ม</strong>อัตโนมัติ
+            </p>
           </div>
-          <button id="loadAuditBtn" class="btn-council btn-sm">🔄 โหลดข้อมูลตรวจสอบ</button>
+          <div class="row-actions" style="margin-top:0; gap:8px;">
+            <a id="hoodiExplorerLink" class="btn-secondary btn-sm" href="https://hoodi.etherscan.io/" target="_blank" rel="noopener" style="text-decoration:none; display:inline-flex; align-items:center; padding:6px 12px; border-radius:8px; font-weight:600;">↗ ดูสัญญาบน Hoodi Etherscan</a>
+            <button id="runIntegrityAuditBtn" class="btn-danger btn-sm">🛡️ ตรวจ DB เทียบ Chain</button>
+            <button id="loadAuditBtn" class="btn-council btn-sm">🔄 โหลดข้อมูลตรวจสอบ</button>
+          </div>
+        </div>
+        <div id="auditContractInfo" class="alert info" style="margin-top:0; margin-bottom:10px; font-size:0.84rem;"></div>
+        <div id="auditIntegrityBanner" class="alert info" style="margin-top:0; margin-bottom:12px; font-size:0.86rem; display:none;"></div>
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:10px; margin-bottom:12px;">
+          <div class="audit-filter-pills">
+            <button type="button" id="auditFilterAllBtn" class="btn-council btn-sm">ทั้งหมด</button>
+            <button type="button" id="auditFilterMineBtn" class="btn-secondary btn-sm">เฉพาะที่เกี่ยวกับฉัน</button>
+          </div>
+          <div style="display:flex; flex-wrap:wrap; gap:8px; font-size:0.76rem; color:var(--muted);">
+            <span><span class="audit-legend-dot student"></span> ของฉัน (นักศึกษา)</span>
+            <span><span class="audit-legend-dot committee"></span> ฉันโหวต/อนุมัติ</span>
+            <span><span class="audit-legend-dot donor"></span> ทุนของฉัน (ผู้ให้ทุน)</span>
+            <span><span class="audit-legend-dot tampered"></span> 🚨 DB ถูกแอบแก้</span>
+          </div>
         </div>
         <div id="auditSummaryBox" class="stats-grid" style="margin-bottom:14px;"></div>
         <div id="auditTableWrap" class="empty-state">กด "โหลดข้อมูลตรวจสอบ" เพื่อดูประวัติคะแนนและ Score Override Log</div>
       </div>
     </section>
 
-    <!-- VIEW 5: CUSTOM BLOCKCHAIN & CONSENSUS (ASSIGNMENT 1) -->
+    <!-- VIEW 5: CUSTOM BLOCKCHAIN & CONSENSUS LAB (ASSIGNMENT 1) -->
     <section id="view-chain" class="view-panel">
+      <div class="card" style="border-left: 5px solid var(--chain); background: #f0fdfa; padding:14px 18px;">
+        <div style="display:flex; flex-wrap:wrap; justify-content:space-between; align-items:center; gap:8px; margin-bottom:10px;">
+          <strong style="font-size:0.95rem; color:#0f172a;">วิธีสาธิต 3 ข้อตามโจทย์ Assignment 1 (ใช้ไฟล์ <code>blockchain.json</code> ในเครื่อง — ไม่เสีย Gas)</strong>
+        </div>
+        <div class="grid-3" style="gap:10px; align-items:stretch;">
+          <div style="background:#fff; border:1px solid #99f6e4; border-radius:10px; padding:10px 12px; font-size:0.83rem;">
+            <strong>1️⃣ ดู 6 บล็อกเชื่อม SHA-256</strong><br />กด <strong>สร้างตัวอย่าง 6 Blocks</strong> → ดูแถบเขียว <code>CHAIN VALID</code>
+          </div>
+          <div style="background:#fff; border:1px solid #99f6e4; border-radius:10px; padding:10px 12px; font-size:0.83rem;">
+            <strong>2️⃣ ทดสอบกัน 51% Attack</strong><br />เอาติ๊ก <strong>Student Council</strong> ออก → เพิ่ม Block → <code>Rejected (2/3)</code>
+          </div>
+          <div style="background:#fff; border:1px solid #99f6e4; border-radius:10px; padding:10px 12px; font-size:0.83rem;">
+            <strong>3️⃣ ทดสอบจับแอบแก้ข้อมูล</strong><br />กด <strong>Simulate Tamper</strong> Block #2 → <code>TAMPER DETECTED!</code>
+          </div>
+        </div>
+      </div>
+
       <div class="card">
         <h2>⛓️ Add Block &amp; Multi-Party Consensus (ป้องกัน 51% Attack)</h2>
         <p class="card-subtitle">
@@ -551,11 +774,18 @@
         <div class="grid-3">
           <div>
             <label>ประเภทเหตุการณ์ (Action)</label>
-            <input id="cbAction" value="AI_MERIT_SCORED" />
+            <select id="cbAction">
+              <option value="AI_MERIT_SCORED" selected>AI_MERIT_SCORED (AI ให้คะแนน)</option>
+              <option value="CRITERIA_LOCKED">CRITERIA_LOCKED (ล็อกเกณฑ์ทุน)</option>
+              <option value="DOCUMENT_SUBMITTED">DOCUMENT_SUBMITTED (ส่งเอกสาร)</option>
+              <option value="APPEAL_AND_OVERRIDE_LOG">APPEAL_AND_OVERRIDE_LOG (อุทธรณ์/แก้คะแนน)</option>
+              <option value="DISBURSEMENT_AND_EDONATION">DISBURSEMENT_AND_EDONATION (โอนทุน/ภาษี)</option>
+              <option value="UNAUTHORIZED_OVERRIDE">UNAUTHORIZED_OVERRIDE (ทดสอบแอบแก้)</option>
+            </select>
           </div>
           <div>
             <label>รหัสมหาวิทยาลัย</label>
-            <input id="cbUni" value="SUT" />
+            <input id="cbUni" list="uniCodeOptions" value="SUT" />
           </div>
           <div>
             <label>Anonymized ID</label>
@@ -751,16 +981,53 @@
         </div>
         <div>
           <label>ชื่อบริษัท / มูลนิธิผู้บริจาค</label>
-          <input id="donName" value="TechFuture Foundation Co., Ltd." />
+          <input id="donName" placeholder="ดึงอัตโนมัติจากโปรไฟล์องค์กรของคุณ" />
         </div>
         <div>
           <label>เลขประจำตัวผู้เสียภาษี (Tax ID)</label>
-          <input id="donTaxId" value="0105560012345" />
+          <input id="donTaxId" placeholder="0105560012345" />
         </div>
       </div>
       <div id="modalDisburseStatus" style="margin-top:8px;"></div>
       <div class="row-actions">
         <button id="confirmDisburseBtn" class="btn-donor">ยืนยันบันทึกสลิป &amp; ออกใบรับรอง</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Action Modal: Student Payout Change Request -->
+  <div id="payoutChangeModal" class="modal-backdrop">
+    <div class="modal">
+      <div class="modal-head">
+        <h3>💳 ขอเปลี่ยนบัญชีรับเงินทุน (Payout Change Request)</h3>
+        <button class="btn-secondary btn-sm" data-close-modal="payoutChangeModal">ปิด</button>
+      </div>
+      <div class="alert info" style="margin-top:0; margin-bottom:12px;">
+        ข้อมูลใหม่จะถูกเก็บแยกไว้ที่ <code>pending_payout_changes</code> จนกว่า <strong>University Admin</strong> จะอนุมัติบน <code>EduGrantV4</code> — ไม่กระทบการตรวจ Hash ของบัญชีเดิม!
+      </div>
+      <div class="grid-2">
+        <div>
+          <label>ธนาคารใหม่</label>
+          <select id="chgBankName">
+            <option value="กสิกรไทย (KBANK)">กสิกรไทย (KBANK)</option>
+            <option value="ไทยพาณิชย์ (SCB)">ไทยพาณิชย์ (SCB)</option>
+            <option value="กรุงเทพ (BBL)">กรุงเทพ (BBL)</option>
+            <option value="กรุงไทย (KTB)">กรุงไทย (KTB)</option>
+            <option value="กรุงศรีอยุธยา (BAY)">กรุงศรีอยุธยา (BAY)</option>
+            <option value="ทีทีบี (TTB)">ทีทีบี (TTB)</option>
+            <option value="ออมสิน (GSB)">ออมสิน (GSB)</option>
+            <option value="อื่นๆ">อื่นๆ</option>
+          </select>
+        </div>
+        <div><label>เลขที่บัญชีใหม่</label><input id="chgAccountNo" placeholder="xxx-x-xxxxx-x" /></div>
+        <div><label>ชื่อบัญชีใหม่</label><input id="chgAccountName" placeholder="ชื่อ-นามสกุลจริง" /></div>
+        <div><label>PromptPay (ถ้ามี)</label><input id="chgPromptPay" placeholder="08x-xxx-xxxx" /></div>
+      </div>
+      <div style="margin-top:10px;"><label>รูป PromptPay QR ใหม่ (ถ้ามี)</label><input id="chgQrFile" type="file" accept=".png,.jpg,.jpeg,.webp" /></div>
+      <div style="margin-top:10px;"><label>เหตุผลที่ขอเปลี่ยนบัญชี *</label><textarea id="chgReason" placeholder="เช่น บัญชีเดิมปิดใช้งาน ขอเปลี่ยนเป็นบัญชี SCB"></textarea></div>
+      <div id="payoutChangeStatusBox" style="margin-top:8px;"></div>
+      <div class="row-actions">
+        <button type="button" id="submitPayoutChangeBtn" class="btn-warning">ส่งคำขอเปลี่ยนบัญชีขึ้น Blockchain</button>
       </div>
     </div>
   </div>
@@ -779,12 +1046,38 @@
   <!-- Toast Container -->
   <div id="toastContainer" class="toast-container"></div>
 
-  <script src="abi.js?v=11"></script>
-  <script src="js/config.js?v=11"></script>
-  <script src="js/wallet.js?v=11"></script>
-  <script src="js/views-student.js?v=11"></script>
-  <script src="js/views-admin.js?v=11"></script>
-  <script src="js/views-donor.js?v=11"></script>
-  <script src="js/views-audit.js?v=11"></script>
+  <!-- Shared Datalist Options -->
+  <datalist id="facultyOptions">
+    <option value="วิศวกรรมศาสตร์"></option>
+    <option value="วิทยาศาสตร์"></option>
+    <option value="เทคโนโลยีสารสนเทศ"></option>
+    <option value="เทคโนโลยีสังคม"></option>
+    <option value="เทคโนโลยีการเกษตร"></option>
+    <option value="แพทยศาสตร์"></option>
+    <option value="พยาบาลศาสตร์"></option>
+    <option value="สาธารณสุขศาสตร์"></option>
+    <option value="วิศวกรรมคอมพิวเตอร์"></option>
+    <option value="วิทยาการคอมพิวเตอร์"></option>
+  </datalist>
+  <datalist id="uniCodeOptions">
+    <option value="SUT"></option>
+    <option value="CU"></option>
+    <option value="MU"></option>
+    <option value="KU"></option>
+    <option value="CMU"></option>
+    <option value="KKU"></option>
+    <option value="PSU"></option>
+    <option value="KMUTT"></option>
+    <option value="KMITL"></option>
+    <option value="KMUTNB"></option>
+  </datalist>
+
+  <script src="abi.js?v=23"></script>
+  <script src="js/config.js?v=23"></script>
+  <script src="js/wallet.js?v=23"></script>
+  <script src="js/views-student.js?v=23"></script>
+  <script src="js/views-admin.js?v=23"></script>
+  <script src="js/views-donor.js?v=23"></script>
+  <script src="js/views-audit.js?v=23"></script>
 </body>
 </html>

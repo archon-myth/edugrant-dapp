@@ -1,4 +1,4 @@
-// Shared configuration, constants, state, and UI utilities for EduGrant V2
+// Shared configuration, constants, state, and UI utilities for EduGrant V4
 
 window.VERIFICATION_TH = ["รอ AI ตรวจสอบ", "ผ่านการตรวจ (Verified)", "พบพิรุธ (Flagged)"];
 window.APPEAL_TH = ["ไม่มีคำร้อง", "รอพิจารณา", "ยืนยันเดิม (Rejected)", "ปรับคะแนนแล้ว (Override)"];
@@ -9,11 +9,13 @@ window.ROLE_META = {
   student: { title: "🎓 นักศึกษา (ผู้ขอรับทุน)", hint: "อัปโหลดเอกสาร กรอกบัญชีรับเงิน ดูคะแนนจาก AI และยื่นอุทธรณ์" },
   university: { title: "🏛️ มหาวิทยาลัย / คณะกรรมการ", hint: "สร้างกองทุน อนุมัติผู้ให้ทุนและกรรมการ ตรวจผล AI โหวตอุทธรณ์ และ Finalize" },
   donor: { title: "💼 ผู้บริจาค / บริษัทเอกชน", hint: "ร่วมสนับสนุนกองทุน ดู Talent Pool ตรวจเลขบัญชี/QR โอนตรง และออก e-Donation" },
-  audit: { title: "🔍 สภานักศึกษา (ตรวจสอบ)", hint: "โหมดอ่านอย่างเดียว ตรวจสอบคะแนน โหวตกรรมการ และประวัติการแก้ไขทั้งหมด" },
-  chain: { title: "⛓️ Blockchain & Consensus (Assignment 1)", hint: "ทดลอง Custom Chain 6 Blocks, Multi-Party Consensus 3-of-3 และจับการแก้ไข" },
+  audit: { title: "🔍 ตรวจสอบ & Log (สภานักศึกษา & สาธารณะ)", hint: "ทุกคนตรวจสอบได้ ไฮไลต์สีเข้มรายการของตัวเอง และจับการแอบแก้ข้อมูลใน DB เทียบกับ Hash บน Blockchain" },
+  chain: { title: "🧪 จำลอง Chain (Assignment 1 Lab)", hint: "Sandbox แยกจาก Ethereum Hoodi — เปิดดูกลไกเบื้องหลังของ 7 ขั้นตอน (SHA-256 / Consensus 3-of-3 / Tamper)" },
 };
 
 window.OLD_V1_CONTRACT = "0x4a165395c92f71587fdb7dfb14d91fa8e0d5ff07";
+window.OLD_V2_CONTRACT = "0x59a2a0f8f32cd6bae80d9a9d60d681157b81fb06";
+window.OLD_V3_CONTRACT = "0xd419e46b474aab60422e4bfea9704ed92b4b1fe4";
 
 window.state = {
   provider: null,
@@ -23,6 +25,12 @@ window.state = {
   // Resolved identity: "guest" | "new" | "pending_donor" | "pending_committee" | "student" | "donor" | "committee" | "admin" | "council"
   identity: "guest",
   identityProfile: null,
+  onchainDonor: null,
+  onchainCommittee: null,
+  offchainDonor: null,
+  offchainCommittee: null,
+  offchainStudent: null,
+  donorDirectory: {}, // { [walletLower]: { org_name, status, hasOffchain } }
   roles: {
     isAdmin: false,
     isOracle: false,
@@ -84,12 +92,18 @@ function getConfig() {
 }
 
 function loadSavedConfig() {
-  const rawSaved = localStorage.getItem("edugrant_v2_contract_address") || "";
+  const rawSaved = localStorage.getItem("edugrant_v4_contract_address") || "";
+  const lower = rawSaved.toLowerCase();
   const savedAddr =
-    rawSaved && rawSaved.toLowerCase() !== window.OLD_V1_CONTRACT
+    rawSaved &&
+    lower !== window.OLD_V1_CONTRACT &&
+    lower !== window.OLD_V2_CONTRACT &&
+    lower !== window.OLD_V3_CONTRACT
       ? rawSaved
       : window.EDUGRANT_DEFAULT_CONTRACT || "";
   localStorage.removeItem("edugrant_contract_address");
+  localStorage.removeItem("edugrant_v2_contract_address");
+  localStorage.removeItem("edugrant_v3_contract_address");
   const savedAi = localStorage.getItem("edugrant_ai_url") || "http://127.0.0.1:8000";
   const savedId = localStorage.getItem("edugrant_scholarship_id") || "1";
   $("contractAddress").value = savedAddr;
@@ -99,13 +113,22 @@ function loadSavedConfig() {
 
 function saveConfig() {
   const { contractAddress, aiServiceUrl, scholarshipId } = getConfig();
-  localStorage.setItem("edugrant_v2_contract_address", contractAddress);
+  localStorage.setItem("edugrant_v4_contract_address", contractAddress);
   localStorage.setItem("edugrant_ai_url", aiServiceUrl);
   localStorage.setItem("edugrant_scholarship_id", String(scholarshipId));
   $("settingsStatusBox").className = "alert success";
   $("settingsStatusBox").textContent = "บันทึกการตั้งค่าเรียบร้อยแล้ว";
   toast("บันทึกการตั้งค่าแล้ว", "success");
   if (state.account) refreshAllOnChain();
+}
+
+function donorDisplayLabel(addr) {
+  if (!addr || addr === ethers.ZeroAddress) return "-";
+  const info = (state.donorDirectory || {})[addr.toLowerCase()];
+  if (info && info.org_name && info.org_name !== "Assigned Sponsor") {
+    return `${info.org_name} (${shortAddr(addr)})`;
+  }
+  return shortAddr(addr);
 }
 
 function getContract(withSigner = true) {
@@ -151,27 +174,47 @@ function vBadgeHtml(statusNum) {
 
 function getAllowedViewsForIdentity() {
   const id = state.identity;
-  if (id === "admin") return ["student", "university", "donor", "audit", "chain"];
-  if (id === "committee") return ["university", "audit", "chain"];
-  if (id === "donor") return ["donor", "audit", "chain"];
-  if (id === "student") return ["student", "audit", "chain"];
-  if (id === "council") return ["audit", "chain"];
-  if (id === "pending_donor" || id === "pending_committee") return ["pending", "audit", "chain"];
-  if (id === "new") return ["onboarding", "audit", "chain"];
+  if (id === "admin") return ["home", "student", "university", "donor", "audit", "chain"];
+  if (id === "committee") return ["home", "university", "audit", "chain"];
+  if (id === "donor") return ["home", "donor", "audit", "chain"];
+  if (id === "student") return ["home", "student", "audit", "chain"];
+  if (id === "council") return ["home", "audit", "chain"];
+  if (id === "pending_donor" || id === "pending_committee") return ["home", "pending", "audit", "chain"];
+  if (id === "new") return ["home", "onboarding", "audit", "chain"];
   return ["home", "audit", "chain"];
 }
 
 function updateNavForIdentity() {
   const allowed = new Set(getAllowedViewsForIdentity());
-  const isAdmin = state.identity === "admin";
-  document.querySelectorAll(".role-pill-btn[data-go]").forEach((btn) => {
+  const id = state.identity;
+  const isAdmin = id === "admin";
+
+  // Dynamic special tabs for new / pending wallets
+  const obTab = $("navTabOnboarding");
+  const pdTab = $("navTabPending");
+  if (obTab) {
+    obTab.style.display = id === "new" ? "inline-flex" : "none";
+    obTab.classList.toggle("tab-highlight", id === "new");
+  }
+  if (pdTab) {
+    const isPending = id === "pending_donor" || id === "pending_committee";
+    pdTab.style.display = isPending ? "inline-flex" : "none";
+    pdTab.classList.toggle("tab-highlight", isPending);
+  }
+
+  // Always show main tabs like a real web app, soft-lock tabs outside current role
+  document.querySelectorAll(".nav-tab[data-go]").forEach((btn) => {
     const target = btn.dataset.go;
-    if (target === "home") {
-      btn.style.display = isAdmin || state.identity === "guest" ? "inline-flex" : "none";
-      return;
+    if (target === "onboarding" || target === "pending") return;
+    const isAllowed = allowed.has(target) || target === "home" || target === "audit" || target === "chain";
+    btn.classList.toggle("tab-locked", !isAllowed);
+    if (!isAllowed) {
+      btn.title = "กดเพื่อดูข้อมูลได้ — แต่สิทธิ์สั่งงานจำกัดเฉพาะบทบาทที่ได้รับอนุมัติ";
+    } else {
+      btn.title = "";
     }
-    btn.style.display = allowed.has(target) ? "inline-flex" : "none";
   });
+
   const switcherNote = $("adminSwitcherTag");
   if (switcherNote) switcherNote.style.display = isAdmin ? "inline-flex" : "none";
 }
@@ -191,20 +234,42 @@ function navigateTo(view) {
   if (showBanner && window.ROLE_META[view]) {
     $("roleBannerTitle").textContent = window.ROLE_META[view].title;
     $("roleBannerHint").textContent = window.ROLE_META[view].hint;
+    const pill = $("roleBannerAccess");
+    if (pill) {
+      const allowed = new Set(getAllowedViewsForIdentity());
+      if (view === "audit" || view === "chain" || view === "onboarding" || view === "pending") {
+        pill.className = "role-access-pill unlocked";
+        pill.textContent = view === "audit" ? "👁️ อ่านสาธารณะ (Public)" : view === "chain" ? "🧪 โหมดทดลอง (Prototype)" : "✨ จัดการสิทธิ์กระเป๋า";
+      } else if (allowed.has(view)) {
+        pill.className = "role-access-pill unlocked";
+        pill.textContent = "✅ กระเป๋านี้มีสิทธิ์ใช้งาน";
+      } else {
+        pill.className = "role-access-pill locked";
+        pill.textContent = "🔒 ดูได้อย่างเดียว (ยังไม่มีสิทธิ์)";
+      }
+    }
   }
 
-  document.querySelectorAll(".role-pill-btn").forEach((b) => {
+  document.querySelectorAll(".nav-tab, .role-pill-btn").forEach((b) => {
     b.classList.toggle("active", b.dataset.go === view);
   });
   updateNavForIdentity();
+  window.scrollTo({ top: 0, behavior: "smooth" });
 
   if (view === "chain" && typeof fetchChain === "function") fetchChain().catch(() => {});
-  if (view === "student" && typeof renderMyApplication === "function") renderMyApplication();
+  if (view === "student") {
+    if (typeof renderMyApplication === "function") renderMyApplication();
+    if (typeof loadStudentSelfProfileForm === "function") loadStudentSelfProfileForm();
+  }
   if (view === "university") {
     if (typeof renderRolesSummary === "function") renderRolesSummary();
+    if (typeof loadCommitteeSelfProfileForm === "function") loadCommitteeSelfProfileForm();
     if (typeof loadApprovalQueues === "function") loadApprovalQueues();
     if (typeof renderUniversityQueue === "function") renderUniversityQueue();
   }
-  if (view === "donor" && typeof renderDonorWinners === "function") renderDonorWinners();
+  if (view === "donor") {
+    if (typeof loadDonorSelfProfileForm === "function") loadDonorSelfProfileForm();
+    if (typeof renderDonorWinners === "function") renderDonorWinners();
+  }
   if (view === "audit" && typeof renderAuditView === "function") renderAuditView();
 }
